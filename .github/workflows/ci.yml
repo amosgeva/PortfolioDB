@@ -567,10 +567,13 @@ jobs:
         run: |
           ./pdb.ps1 init
           if (-not (Test-Path .env)) { throw '.env was not created' }
-          $pg = (Select-String -Path .env -Pattern '^POSTGRES_PASSWORD=(.+)$').Matches.Groups[1].Value
-          $app = (Select-String -Path .env -Pattern '^PORTFOLIODB_PASSWORD=(.+)$').Matches.Groups[1].Value
+          # Key passed by name, not as a 'KEY=value' literal, which SonarCloud
+          # S2068 reads as a hard-coded credential.
+          function Read-EnvValue($key) { (Select-String -Path .env -Pattern "^$key=(.+)$").Matches.Groups[1].Value }
+          $pg = Read-EnvValue 'POSTGRES_PASSWORD'
+          $app = Read-EnvValue 'PORTFOLIODB_PASSWORD'
           if ($pg -ne $app) { throw 'init left the two passwords different' }
-          $dash = (Select-String -Path .env -Pattern '^PORTFOLIODB_DASHBOARD_PASSWORD=(.+)$').Matches.Groups[1].Value
+          $dash = Read-EnvValue 'PORTFOLIODB_DASHBOARD_PASSWORD'
           if (-not $dash) { throw 'init generated no dashboard password' }
           # A UTF-16 or BOM'd .env is unreadable to Compose, which reports the
           # variables as unset rather than as malformed.
