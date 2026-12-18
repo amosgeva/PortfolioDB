@@ -16,6 +16,29 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+### Added
+
+- **Upcoming earnings and ex-dividend dates.** A daily collector job,
+  `app/upcoming_events.py` (`make events` runs it now), reads yfinance
+  `Ticker.calendar` for held and watchlist symbols and caches the dates in the new
+  `upcoming_events` table. Alerts & News gains an "Upcoming for your holdings"
+  card that flags earnings within 7 days; Fundamentals and the symbol drawer show a
+  symbol's next earnings and ex-dividend date, for funds and for symbols with no
+  Financial Datasets data too. The MCP server gains `get_upcoming_events` (48
+  tools). The UI and MCP read the table and never call Yahoo. A failed or empty
+  lookup never overwrites a date already stored, and the job is its own process,
+  so it cannot delay a price refresh. The dates are vendor estimates.
+- **Research links** in the symbol drawer: StockAnalysis (`/etf/` for funds),
+  Earnings Whispers, Dataroma, WhaleWisdom and InsiderBolt, as plain
+  `target="_blank" rel="noopener noreferrer"` links built in the browser from the
+  ticker. Nothing is fetched or sent until you click.
+
+**Upgrading.** Run `make schema` (migration 008; schema version 0.8). To serve
+`get_upcoming_events` to the MCP server, re-run `make ro-role` so the read-only
+role is granted the new table. Restart the `scheduler` service so it picks up the
+new crontab line (05:30 daily); until the first run the card says no dates have
+been fetched, or run `make events`. Nothing about how a figure is computed changes.
+
 ## [1.8.0] — 2026-11-15
 
 The release that answers an independent audit of 1.7.6/1.7.7: security,
