@@ -143,7 +143,7 @@ a{color:inherit;text-decoration:none}
 .chip:disabled{opacity:.38;cursor:not-allowed}
 .chip:disabled:hover{border-color:var(--border-2);color:var(--fg-soft)}
 .tag{font-size:var(--fs-meta);font-weight:600;letter-spacing:.03em;padding:2px 8px;border-radius:var(--r-sm);font-family:var(--mono)}
-.tag--up{background:var(--up-soft);color:var(--up)}.tag--down{background:var(--down-soft);color:var(--down)}.tag--neu{background:var(--surface-3);color:var(--muted)}
+.tag--up{background:var(--up-soft);color:var(--up)}.tag--down{background:var(--down-soft);color:var(--down)}.tag--neu{background:var(--surface-3);color:var(--muted)}.tag--warn{background:var(--warn-soft);color:var(--warn)}
 .delta{display:inline-flex;align-items:center;gap:3px;font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:500}
 .delta svg{width:11px;height:11px}
 .btn{font-family:var(--font);font-size:var(--fs-sm);font-weight:600;padding:9px 16px;border-radius:var(--r-ctl);border:1px solid var(--accent);background:var(--accent);color:var(--accent-fg);cursor:pointer;transition:filter .14s,transform .05s}
@@ -364,6 +364,12 @@ td.flash-down{animation:flashDown 1.2s ease-out}
 .drawer__stats .v{font-family:var(--mono);font-size:var(--fs-lg);font-weight:600;margin-top:2px}
 .drawer__sect{font-size:var(--fs-micro);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:20px 0 10px;display:flex;align-items:baseline;gap:8px}
 .drawer__sect .n{font-family:var(--mono);color:var(--faint);font-weight:500}
+/* Research links and upcoming dates in the symbol drawer. */
+.drawer__links{display:flex;flex-wrap:wrap;gap:6px}
+.drawer__links .chip{text-decoration:none}
+.drawer__ev{list-style:none;display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm)}
+.drawer__ev li{display:flex;align-items:center;gap:10px}
+.drawer__ev .n{color:var(--muted);font-size:var(--fs-meta)}
 .drawer .tbl tbody td{padding:8px 10px}
 .drawer__news a{color:inherit}.drawer__news a:hover{color:var(--accent)}
 .drawer__foot{display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--border);flex:0 0 auto}
@@ -620,6 +626,15 @@ td.flash-down{animation:flashDown 1.2s ease-out}
 .inspectable{touch-action:pan-y}
 .inspectable:focus{outline:none}
 .inspectable:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--r-sm)}
+
+/* Upcoming earnings and ex-dividend dates (Alerts & News, Fundamentals). */
+.ulist{list-style:none;display:flex;flex-direction:column;gap:4px}
+.ulist__row .sym-open{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);padding:4px 0}
+.ulist__row .tag{flex:none;min-width:5.5em;text-align:center}
+.ulist__sym{font-weight:600;min-width:3.5em;text-align:left}
+.ulist__when{margin-left:auto;text-align:right;color:var(--muted);font-size:var(--fs-meta);white-space:nowrap}
+.upcoming-soon{font-size:var(--fs-sm);margin:0 0 10px;line-height:1.5}
+.ulist__watch{font-size:var(--fs-micro);color:var(--faint);font-weight:500}
 
 /* Stored price alerts (created on Manage -> Alerts; listed here). */
 .alist{list-style:none;display:flex;flex-direction:column;gap:8px}

@@ -2233,6 +2233,81 @@
     setText($("#lp-sub"), rows.length + " symbols" + (staleCount ? " · " + staleCount + " not refreshed in the last 4 days" : ""));
   }
 
+  // app/dashboard/static/src/core/research.js
+  var TICKER = /^([A-Z][A-Z0-9]{0,5})(?:[.-]([A-Z]))?$/;
+  function parseTicker(sym) {
+    const m = TICKER.exec(String(sym == null ? "" : sym).trim().toUpperCase());
+    return m ? { base: item(m, 1), cls: item(m, 2) || "" } : null;
+  }
+  function named(t, sep, lower) {
+    const s = t.cls ? t.base + sep + t.cls : t.base;
+    return encodeURIComponent(lower ? s.toLowerCase() : s);
+  }
+  function researchLinks(sym, { etf = false } = {}) {
+    const t = parseTicker(sym);
+    if (!t) return [];
+    return [
+      {
+        id: "stockanalysis",
+        label: "StockAnalysis",
+        href: "https://stockanalysis.com/" + (etf ? "etf" : "stocks") + "/" + named(t, ".", true) + "/"
+      },
+      {
+        id: "earningswhispers",
+        label: "Earnings Whispers",
+        href: "https://www.earningswhispers.com/stocks/" + named(t, ".", false)
+      },
+      {
+        id: "dataroma",
+        label: "Dataroma",
+        href: "https://www.dataroma.com/m/stock.php?sym=" + named(t, ".", false)
+      },
+      {
+        id: "whalewisdom",
+        label: "WhaleWisdom",
+        href: "https://whalewisdom.com/stock/" + named(t, "-", true)
+      },
+      {
+        id: "insiderbolt",
+        label: "InsiderBolt",
+        href: "https://insiderbolt.com/stock/" + named(t, "-", false)
+      }
+    ];
+  }
+  function isFund(D, sym) {
+    const list2 = D && Array.isArray(D.etfSyms) ? D.etfSyms : [];
+    return list2.indexOf(sym) >= 0;
+  }
+
+  // app/dashboard/static/src/core/events.js
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function dayLabel(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return "—";
+    const month = item(MONTHS, Number(item(m, 2)) - 1);
+    return month ? month + " " + Number(item(m, 3)) : "—";
+  }
+  function inDays(n) {
+    if (!Number.isFinite(n)) return "";
+    if (n <= 0) return "today";
+    return n === 1 ? "tomorrow" : "in " + n + " days";
+  }
+  function allEvents() {
+    return Array.isArray(app.D.events) ? app.D.events : [];
+  }
+  function eventsFor(sym) {
+    const out = { earnings: null, exdiv: null };
+    allEvents().forEach((e) => {
+      if (e.sym !== sym) return;
+      if (e.kind === "earnings" && !out.earnings) out.earnings = e;
+      if (e.kind === "exdiv" && !out.exdiv) out.exdiv = e;
+    });
+    return out;
+  }
+  function earningsLabel(e) {
+    return e.dateEnd ? dayLabel(e.date) + " – " + dayLabel(e.dateEnd) : dayLabel(e.date);
+  }
+
   // app/dashboard/static/src/ui/drawer.js
   var el2;
   var scrim2;
@@ -2308,6 +2383,10 @@
     } else {
       parts.push(html`<div style="margin-top:12px;font-size:var(--fs-sm);color:var(--muted)">Watchlist symbol — no open position.</div>`);
     }
+    const ev = eventsFor(sym);
+    if (ev.earnings || ev.exdiv) {
+      parts.push(html`<div class="drawer__sect">Upcoming</div><ul class="drawer__ev">${ev.earnings ? html`<li><span class="tag ${ev.earnings.soon ? "tag--warn" : "tag--neu"}">EARNINGS</span><span class="num">${earningsLabel(ev.earnings)}</span><span class="n">${inDays(ev.earnings.days)}</span></li>` : ""}${ev.exdiv ? html`<li><span class="tag tag--neu">EX-DIV</span><span class="num">${dayLabel(ev.exdiv.date)}</span><span class="n">${inDays(ev.exdiv.days)}</span></li>` : ""}</ul>`);
+    }
     const chart = chartHTML(sym);
     if (chart) parts.push(html`<div class="drawer__sect">Price · 3M <span class="n">your trades marked</span></div>${chart}`);
     const symAll = (app.D.histLots || []).filter((l) => l.symbol === sym);
@@ -2323,6 +2402,10 @@
         const url = safeUrl(n.url);
         return html`<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div style="font-size:var(--fs-sm);font-weight:600;line-height:1.4">${url ? html`<a href="${url}" target="_blank" rel="noopener noreferrer">${n.title}</a>` : n.title}</div><div style="font-size:var(--fs-micro);color:var(--muted);margin-top:3px">${(n.src || "") + " · " + (n.time || "")}</div></div>`;
       })}</div>`);
+    }
+    const links = researchLinks(sym, { etf: isFund(app.D, sym) });
+    if (links.length) {
+      parts.push(html`<div class="drawer__sect">Research <span class="n">opens in a new tab</span></div><div class="drawer__links">${links.map((l) => html`<a class="chip" href="${safeUrl(l.href)}" target="_blank" rel="noopener noreferrer" data-research="${l.id}">${l.label}</a>`)}</div>`);
     }
     setHTML(bd, html`${parts}`);
     setHTML(foot, html`<button type="button" class="btn btn--ghost" data-drawer-close>Close</button>${symAll.length > lots.length ? html`<button type="button" class="btn btn--ghost" data-drawer-history>All lots →</button>` : ""}<button type="button" class="btn" data-drawer-fd>Full fundamentals →</button>`);
@@ -2684,9 +2767,9 @@
       rows.pop();
       sums.pop();
     }
-    return html`<div style="display:flex;flex-direction:column;gap:4px;width:100%" role="img" aria-label="Allocation treemap, tile size is portfolio weight">${rows.map((row, ri) => {
+    return html`<div style="display:flex;flex-direction:column;gap:4px;width:100%" role="img" aria-label="Allocation treemap, tile size is portfolio weight">${rows.map((row2, ri) => {
       const h = Math.max(64, Math.round(176 * item(sums, ri) / total));
-      return html`<div style="display:flex;gap:4px;height:${h}px">${row.map((s) => {
+      return html`<div style="display:flex;gap:4px;height:${h}px">${row2.map((s) => {
         const p = s.val / total * 100;
         return html`<div title="${s.label + " · " + money(s.val) + " · " + p.toFixed(1) + "%"}" style="flex:${s.val.toFixed(2)} 1 0;min-width:0;background:${s.color};border-radius:var(--r-sm);color:${onFill(s.color)};padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden"><b style="font-size:var(--fs-meta);white-space:nowrap;text-overflow:ellipsis;overflow:hidden">${s.label}</b><span class="num" style="font-size:var(--fs-micro)">${p.toFixed(1)}%</span></div>`;
       })}</div>`;
@@ -2817,8 +2900,8 @@
       if (!prefersReducedMotion()) {
         cur.forEach((price, sym) => {
           if (item(prev, sym) == null || item(prev, sym) === price) return;
-          const row = bySym($("#holdings"), "tr[data-sym]", sym);
-          const cell = row && row.querySelector("td.price");
+          const row2 = bySym($("#holdings"), "tr[data-sym]", sym);
+          const cell = row2 && row2.querySelector("td.price");
           if (cell) cell.classList.add(price > item(prev, sym) ? "flash-up" : "flash-down");
         });
       }
@@ -3104,6 +3187,36 @@
     });
   }
 
+  // app/dashboard/static/src/views/upcoming.js
+  var MAX_ROWS = 12;
+  function row(e) {
+    const earn = e.kind === "earnings";
+    const tagCls = earn && e.soon ? "tag--warn" : "tag--neu";
+    const when2 = earn ? earningsLabel(e) : dayLabel(e.date);
+    const inner = html`<span class="tag ${tagCls}">${earn ? "EARNINGS" : "EX-DIV"}</span><span class="ulist__sym">${e.sym}</span>${e.held ? "" : html`<span class="ulist__watch">watching</span>`}<span class="ulist__when"><span class="num">${when2}</span> · ${inDays(e.days)}</span>`;
+    return html`<li class="ulist__row" data-sym="${e.sym}" data-soon="${earn && e.soon ? "1" : "0"}">${symOpenBtn(e.sym, inner)}</li>`;
+  }
+  function renderUpcoming() {
+    const host = $("#upcoming-list");
+    if (!host) return;
+    const events = allEvents();
+    const soon = [];
+    events.forEach((e) => {
+      if (e.kind === "earnings" && e.soon && soon.indexOf(e.sym) < 0) soon.push(e.sym);
+    });
+    setText($("#upcoming-sub"), events.length ? events.length + " upcoming" : "");
+    if (!events.length) {
+      setHTML(host, html`<div class="empty" style="padding:14px 4px">No upcoming earnings or ex-dividend dates on file.</div>`);
+    } else {
+      const shown = events.slice(0, MAX_ROWS);
+      const banner = soon.length ? html`<p class="upcoming-soon" role="status"><span class="tag tag--warn">THIS WEEK</span> ${soon.join(", ")} report${soon.length === 1 ? "s" : ""} earnings within 7 days.</p>` : "";
+      const more = events.length > shown.length ? html`<p class="alerts-note">Showing the next ${shown.length} of ${events.length}.</p>` : "";
+      setHTML(host, html`${banner}<ul class="ulist">${shown.map(row)}</ul>${more}`);
+    }
+    const t = Date.parse(String(app.D.eventsFetchedAt || ""));
+    setText($("#upcoming-note"), Number.isNaN(t) ? "Dates come from Yahoo Finance through the collector, which fetches them once a day. None have been fetched yet." : "Dates come from Yahoo Finance through the collector, which fetches them once a day. Last fetched " + fmtDate(t, "dayTime") + ". Confirm with the company before acting on one.");
+  }
+
   // app/dashboard/static/src/views/alerts.js
   var READ_KEY = "pdb_alerts_read";
   function readSet() {
@@ -3263,6 +3376,7 @@
     const manage = $("[data-manage-alerts]");
     if (manage) manage.addEventListener("click", () => goNative("manage"));
     renderAlertList();
+    renderUpcoming();
     renderFeed();
   }
 
@@ -3301,6 +3415,13 @@
   function emptyRow(cols, text) {
     return html`<tr><td colspan="${cols}"><div class="empty">${text}</div></td></tr>`;
   }
+  function upcomingCard(sym) {
+    const ev = eventsFor(sym);
+    if (!ev.earnings && !ev.exdiv) return null;
+    const earn = ev.earnings ? html`${statBox("Next earnings", html`${earningsLabel(ev.earnings)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${inDays(ev.earnings.days)}</span>${ev.earnings.soon ? html` <span class="tag tag--warn">WITHIN 7 DAYS</span>` : ""}`)}` : statBox("Next earnings", "not scheduled");
+    const exd = ev.exdiv ? statBox("Next ex-dividend", html`${dayLabel(ev.exdiv.date)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${inDays(ev.exdiv.days)}</span>`) : "";
+    return html`<section class="card" style="margin-top:20px" data-upcoming-card><div class="card__bd" style="display:flex;gap:32px;flex-wrap:wrap">${earn}${exd}</div></section>`;
+  }
   function renderFundamentals() {
     const sel2 = $("#fd-symbol"), host = $("#fd-body");
     if (!sel2 || !host) return;
@@ -3313,11 +3434,13 @@
     const sym = sel2.value, fd = item(app.D.fundamentals || {}, sym);
     setText($("#fd-asof"), app.D.asOf ? "As of " + app.D.asOf : "");
     if (!fd) {
-      setHTML(host, html`<div class="empty">No fundamentals on file for ${sym}.</div>`);
+      setHTML(host, html`<div class="empty">No fundamentals on file for ${sym}.</div>${upcomingCard(sym) || ""}`);
       return;
     }
     const m = fd.metrics;
     const out = [html`<section class="card"><div class="card__bd" style="display:flex;gap:24px;flex-wrap:wrap;align-items:center"><div><div style="font-size:var(--fs-xl);font-weight:700">${fd.name}</div><div style="font-size:var(--fs-meta);color:var(--muted)">${sym + " · " + (fd.exchange || "—")}</div></div><div style="flex:1"></div>${statBox("Sector", fd.sector)}${statBox("Industry", fd.industry)}${statBox("Market cap", m && m.market_cap != null ? compact(m.market_cap) : "—")}</div></section>`];
+    const upcoming = upcomingCard(sym);
+    if (upcoming) out.push(upcoming);
     if (fd.isEtf) {
       out.push(html`<section class="card" style="margin-top:20px"><div class="card__bd"><div class="empty">${sym} is an ETF / fund — Financial Datasets carries news only (see Alerts &amp; News), no fundamentals.</div></div></section>`);
       setHTML(host, html`${out}`);
