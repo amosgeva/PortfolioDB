@@ -27,6 +27,7 @@ import period_stats
 import portfolio_kpis as kpis
 import symbol_paths
 import twr
+import upcoming_events
 from portfolio import compute_fifo_merged
 
 from . import queries
@@ -582,6 +583,34 @@ def _news_feed(conn, held_syms, watch_syms, stocks) -> tuple[list[dict], str | N
     return news, None
 
 
+def _upcoming_events(conn, held_syms, watch_syms, today) -> tuple[list[dict], str | None, str | None]:
+    """Upcoming earnings / ex-dividend dates for held + watchlist symbols, when
+    the newest of them was fetched, and the reason they are missing when they
+    are (see _market_overview). Read from the `upcoming_events` cache the
+    collector fills; nothing here calls Yahoo."""
+    universe = set(held_syms) | set(watch_syms)
+    try:
+        rows = [r for r in queries.upcoming_events(conn) if r["symbol"] in universe]
+    except Exception as e:
+        log.exception("upcoming events unavailable")
+        return [], None, f"upcoming events: {type(e).__name__}"
+    events = upcoming_events.build_calendar(rows, today, held=held_syms)
+    stamps = [r["fetched_at"] for r in rows if r.get("fetched_at") is not None]
+    return events, (max(stamps).isoformat() if stamps else None), None
+
+
+def _fund_symbols(instr_attr_rows, syms) -> list[str]:
+    """Symbols that are funds (ETFs and the like), for outbound research links
+    that differ by asset type. An instrument whose asset_type is anything but
+    'stock' is a fund, as is a symbol on the Financial Datasets ETF list; a
+    symbol with neither on record is treated as a stock."""
+    typed = {r["symbol"]: str(r.get("asset_type") or "").strip().lower() for r in instr_attr_rows}
+    return sorted(
+        s for s in syms
+        if s in fd_store.ETF_SYMBOLS or typed.get(s, "stock") not in ("", "stock")
+    )
+
+
 def _realized_by_symbol(fifo) -> list[dict]:
     # Per symbol as well as in total: the Realized P&L panel was the one that
     # could show no rows behind its number. Symbols that never sold contribute
@@ -1020,7 +1049,8 @@ def build_payload_data(conn, fundamentals_loader) -> dict:
     # alongside; the `degraded` list below is what the banner shows.
     markets, markets_problem = _market_overview(conn)
     news, news_problem = _news_feed(conn, held_syms, watch_syms, stocks)
-    degraded = [p for p in (markets_problem, news_problem) if p]
+    events, events_fetched_at, events_problem = _upcoming_events(conn, held_syms, watch_syms, today_jer)
+    degraded = [p for p in (markets_problem, news_problem, events_problem) if p]
     latest_map = {r["symbol"]: r["last_price"] for r in latest_rows if r.get("last_price") is not None}
     kpi = _kpi_block(
         fifo, qty_map, latest_map, stocks, second_rows, lot_rows, income_rows,
@@ -1073,6 +1103,14 @@ def build_payload_data(conn, fundamentals_loader) -> dict:
         "risk": risk,
         "markets": markets,
         "news": news,
+        # Upcoming earnings and ex-dividend dates (cache table, migration 008),
+        # soonest first; `soon` flags earnings within 7 days. The front end
+        # tolerates their absence.
+        "events": events,
+        "eventsFetchedAt": events_fetched_at,
+        # Funds among the displayed symbols: the research links point an ETF
+        # at a different page than a stock.
+        "etfSyms": _fund_symbols(instr_attr_rows, stocks.keys()),
         # Sections that failed and were left empty, named for the banner.
         "degraded": degraded,
         # Money recorded in another currency: what it is and what was done

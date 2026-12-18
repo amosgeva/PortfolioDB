@@ -26,3 +26,10 @@
 # snapshot_runs, so Data Health and the MCP cutoff keep meaning "the portfolio's
 # prices" — see the comment in snapshot_prices.main.
 */15 * * * 0-5   cd /app/app && python snapshot_prices.py --benchmarks
+
+# Upcoming earnings and ex-dividend dates (yfinance Ticker.calendar) — once a day.
+# Not gated by the market window and not part of snapshot_prices.py: it is its own
+# process, so a slow or throttled calendar lookup can never delay or fail a price
+# refresh, and it records nothing in snapshot_runs. It fills the upcoming_events
+# table the dashboard and the MCP server read; they never call Yahoo themselves.
+30 5 * * *    cd /app/app && python upcoming_events.py

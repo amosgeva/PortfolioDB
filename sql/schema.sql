@@ -1,4 +1,4 @@
--- PortfolioDB schema v0.7
+-- PortfolioDB schema v0.8
 -- Append-only snapshots, lot-based cost basis, FIFO P&L
 --
 -- Every numeric ledger column carries a `<> 'NaN'` check besides its sign
@@ -335,6 +335,21 @@ CREATE TABLE IF NOT EXISTS price_alerts (
 
 CREATE INDEX IF NOT EXISTS price_alerts_active_symbol_idx
   ON price_alerts (symbol) WHERE active;
+
+-- Upcoming earnings and ex-dividend dates, cached from yfinance (added in
+-- migration 008). Written by app/upcoming_events.py, replaced in place when the
+-- vendor moves a date: a cache of a calendar, not ledger data.
+CREATE TABLE IF NOT EXISTS upcoming_events (
+  symbol            TEXT PRIMARY KEY REFERENCES instruments(symbol) ON UPDATE CASCADE ON DELETE CASCADE,
+  earnings_date     DATE,
+  earnings_date_end DATE,
+  ex_dividend_date  DATE,
+  fetched_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT upcoming_events_earnings_window CHECK (
+    earnings_date_end IS NULL
+    OR (earnings_date IS NOT NULL AND earnings_date_end >= earnings_date)
+  )
+);
 
 -- Audit trail for lots deleted from the dashboard (added in migration 006):
 -- the deleted row in full, when, and why — written in the same statement as

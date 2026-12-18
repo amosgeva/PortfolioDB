@@ -262,6 +262,14 @@ try{var _t=localStorage.getItem('pdb_theme')||
                 <button class="btn" type="button" data-manage-alerts style="width:100%;margin-top:12px">Create or edit alerts in Manage</button>
                 <p class="alerts-note">Alerts are stored with your ledger and compared with the latest collected price each time this page loads, so a refresh keeps them.</p>
               </div></div>
+            <!-- Dates come from the upcoming_events table the collector fills
+                 from yfinance once a day; this page asks nobody for them. -->
+            <div class="card" style="margin-top:16px"><div class="card__hd"><h2>Upcoming for your holdings</h2>
+              <span class="sub" id="upcoming-sub"></span></div>
+              <div class="card__bd">
+                <div id="upcoming-list"></div>
+                <p class="alerts-note" id="upcoming-note"></p>
+              </div></div>
           </div>
           <div class="card"><div class="card__hd"><h2>Activity</h2>
             <div class="toolbar" style="margin:0 0 0 auto">

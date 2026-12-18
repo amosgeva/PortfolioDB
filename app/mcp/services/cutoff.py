@@ -63,9 +63,10 @@ REPORTING_CURRENCY = "USD"
 # Tracks the `-- PortfolioDB schema vX.Y` header in sql/schema.sql. 0.6 was
 # the 1.8.0 schema: migrations 004 (symbol check), 005 (finite split ratio)
 # and 006 (price_alerts, lot_deletions). 0.7 adds 007: '(none)' is refused as
-# an account name in lots, income and cash_snapshots.
+# an account name in lots, income and cash_snapshots. 0.8 adds 008: the
+# upcoming_events cache of yfinance earnings and ex-dividend dates.
 # test_schema_header_and_mcp_schema_version_agree pins the two together.
-SCHEMA_VERSION = "0.7"
+SCHEMA_VERSION = "0.8"
 
 # How long a snapshot run may be in flight before we stop deferring to it.
 #

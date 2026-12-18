@@ -118,6 +118,7 @@ def test_rerunning_the_script_narrows_an_existing_install(monkeypatch):
 MCP_READS = (
     "instruments", "lots", "price_snapshots", "cash_snapshots", "income",
     "corporate_actions", "snapshot_runs", "settings", "advisor_briefs",
+    "upcoming_events",
 )
 
 

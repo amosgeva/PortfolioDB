@@ -269,6 +269,17 @@ _SCHEMA_DICT: dict[str, Any] = {
                 "reviewed": "BOOLEAN, confirmed against an authoritative source.",
             },
         },
+        "upcoming_events": {
+            "purpose": "Next earnings and ex-dividend date per held or watched symbol, from yfinance's calendar. A cache refreshed by app/upcoming_events.py, replaced in place; read via get_upcoming_events.",
+            "primary_key": "symbol",
+            "columns": {
+                "symbol": "TEXT, FK -> instruments.symbol (ON DELETE CASCADE).",
+                "earnings_date": "DATE, nullable: next earnings date, or the start of the vendor's window.",
+                "earnings_date_end": "DATE, nullable: end of the window when the vendor gives a range.",
+                "ex_dividend_date": "DATE, nullable: next ex-dividend date.",
+                "fetched_at": "TIMESTAMPTZ: when the vendor was last asked.",
+            },
+        },
         "snapshot_runs": {
             "purpose": "One row per snapshot_prices.py invocation. Surfaced by get_health.",
             "primary_key": "id",

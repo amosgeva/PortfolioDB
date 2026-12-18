@@ -14,18 +14,22 @@ on GLD.
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Any
 
 import fd_store
+import upcoming_events as upcoming_events_module
 from psycopg2 import sql
 
 from app.mcp.deps import explain_db_error, get_conn
 from app.mcp.services import common
+from app.mcp.services.cutoff import LOCAL_TZ
 
 # Caps on client-controlled sizes (audit M-5).
 MAX_ROWS = 100
 MAX_NEWS = 200
 MAX_NEWS_SYMBOLS = 100
+MAX_DAYS_AHEAD = 365
 
 # Vendor columns that hold free text — names, titles, headlines — wrapped as
 # untrusted data. The raw upstream JSON is not returned at all (audit M-6).
@@ -128,6 +132,64 @@ def news(
     with get_conn() as conn:
         rows = fd_store.recent_news(conn, syms, limit=limit)
     return [_vendor(r, "news") for r in rows]
+
+
+# ────────────────────────── upcoming events ──────────────────────────
+
+
+def upcoming_events(symbols: list[str] | None = None, days_ahead: int = 90) -> dict[str, Any]:
+    """Upcoming earnings and ex-dividend dates, soonest first.
+
+    Read from the ``upcoming_events`` cache that the collector fills daily from
+    yfinance; nothing here calls Yahoo. ``symbols=None`` is the held +
+    watchlist universe. The dates are the vendor's estimates, not company
+    announcements, and an unconfirmed earnings date carries ``date_end``.
+    """
+    common.check_limit("days_ahead", days_ahead, MAX_DAYS_AHEAD)
+    syms = common.check_symbols(symbols, MAX_NEWS_SYMBOLS)
+    today = datetime.now(LOCAL_TZ).date()
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                -- lot_open_quantities(): the engines' net quantity in SQL
+                -- (sql/schema.sql; audit R-1).
+                WITH pos AS (
+                  SELECT symbol, SUM(quantity) AS qty
+                  FROM lot_open_quantities() GROUP BY symbol
+                )
+                SELECT i.symbol, COALESCE(p.qty, 0) > 0 AS held
+                FROM instruments i
+                LEFT JOIN pos p ON p.symbol = i.symbol
+                WHERE COALESCE(p.qty, 0) > 0 OR i.watchlist = TRUE
+                ORDER BY i.symbol
+                """,
+            )
+            tracked = {r[0]: bool(r[1]) for r in cur.fetchall()}
+        universe = syms if syms is not None else sorted(tracked)
+        rows = upcoming_events_module.fetch_rows(conn, universe) if universe else []
+    held = [sym for sym, is_held in tracked.items() if is_held]
+    found = upcoming_events_module.build_calendar(rows, today, held=held, days_ahead=days_ahead)
+    stamps = [r["fetched_at"] for r in rows if r.get("fetched_at") is not None]
+    return {
+        "as_of": today.isoformat(),
+        "days_ahead": days_ahead,
+        "earnings_soon_days": upcoming_events_module.EARNINGS_SOON_DAYS,
+        "fetched_at": max(stamps).isoformat() if stamps else None,
+        "source": "yfinance Ticker.calendar, cached daily by the collector (vendor estimates)",
+        "events": [
+            {
+                "symbol": e["sym"],
+                "kind": "earnings" if e["kind"] == "earnings" else "ex_dividend",
+                "date": e["date"],
+                "date_end": e["dateEnd"],
+                "days_until": e["days"],
+                "earnings_within_soon_days": e["soon"],
+                "held": e["held"],
+            }
+            for e in found
+        ],
+    }
 
 
 # ────────────────────────── freshness ──────────────────────────

@@ -58,6 +58,8 @@ instead.
 | `make` | Runs |
 |---|---|
 | `snapshot` | `docker compose run --rm dashboard python app/snapshot_prices.py --ignore-window` |
+| `events` | `docker compose run --rm dashboard python app/upcoming_events.py` |
+| `events ARGS="--symbol NVDA"` | `docker compose run --rm dashboard python app/upcoming_events.py --symbol NVDA` |
 | `brief` | `docker compose run --rm dashboard python app/advisor.py brief` |
 | `ask ARGS="…"` | `docker compose run --rm dashboard python app/advisor.py ask "…"` |
 | `report` | `docker compose run --rm dashboard python app/report_portfolio_db.py --mode eod` |

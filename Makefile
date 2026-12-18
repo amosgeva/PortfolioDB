@@ -33,7 +33,7 @@ BACKUP_DIR ?= backups
 
 .DEFAULT_GOAL := help
 .PHONY: help init up down restart build pull dev-up ps logs schema psql shell test \
-        positions add-lot sell-lot set-cash watchlist snapshot brief ask \
+        positions add-lot sell-lot set-cash watchlist snapshot events brief ask \
         report demo-seed mcp tools backup restore ro-role lock
 
 help: ## Show this list
@@ -261,6 +261,9 @@ watchlist: ## Track symbols you don't hold — make watchlist ARGS="NVDA AMD"
 
 snapshot: ## Collect prices now, ignoring the market window
 	$(RUN) python app/snapshot_prices.py --ignore-window $(ARGS)
+
+events: ## Refresh upcoming earnings and ex-dividend dates now
+	$(RUN) python app/upcoming_events.py $(ARGS)
 
 brief: ## Generate an advisor brief now
 	$(RUN) python app/advisor.py brief $(ARGS)

@@ -14,7 +14,7 @@ each one. How each number is computed is in
 | Ledger core | `ledger_core.py` (the `Lot` class, processing order), `ledger_inputs.py` (lots and prices restated by the corporate actions in effect: what every reader loads), `holdings.py` (the one net-quantity implementation), `fifo.py` / `avg_cost.py` (the engines), `portfolio.py` (merge per symbol), `corporate_actions.py`, `oversell.py` |
 | Figures | `portfolio_kpis.py` (the totals every surface shares), `twr.py`, `xirr.py`, `period_stats.py`, `benchmark.py` |
 | Writers | `add_lot.py`, `sell_lot.py`, `set_cash.py`, `set_watchlist.py`, `add_income.py`, `import_csv_history.py`; the lot writers and the Manage page share `ledger_writes.py` (duplicate and currency-scope checks) |
-| Collection | `snapshot_prices.py` (prices, within `market_window.py`), `check_splits.py` (split review), `enrich_instruments.py`, `fd_weekly_enrichment.py` / `fd_store.py`, `fetch_ticker_logos.py` |
+| Collection | `snapshot_prices.py` (prices, within `market_window.py`), `upcoming_events.py` (earnings and ex-dividend dates, daily), `check_splits.py` (split review), `enrich_instruments.py`, `fd_weekly_enrichment.py` / `fd_store.py`, `fetch_ticker_logos.py` |
 | Dashboard | `streamlit_app.py` (the shell); `dashboard/` (the read-only views' payload, SQL and static front end); `modern2_native.py` (Manage, Advisor, Data Health); `native_auth.py` (the write-page password); `native_writes.py` |
 | Reports and advisor | `report_portfolio_db.py`, `report_weekly_db.py`, `exec_report*.py`, `advisor.py`, `llm.py` |
 | Plumbing | `db.py` (connections and credentials), `settings.py` (DB → env → default), `apply_schema.py` (schema and migrations), `create_ro_role.py` (the MCP's read-only role), `demo_seed.py` |

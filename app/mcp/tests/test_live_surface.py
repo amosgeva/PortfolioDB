@@ -188,6 +188,7 @@ def _tool_calls():
         "get_financial_metrics": [{"symbol": SYM}],
         "get_financial_statements": [{"symbol": SYM, "statement_type": "income_statement"}],
         "get_earnings_history": [{"symbol": SYM}],
+        "get_upcoming_events": [{}, {"symbols": [SYM], "days_ahead": 365}],
         "get_filings": [{"symbol": SYM}],
         "get_insider_trades": [{"symbol": SYM}],
         "get_top_holders": [{"symbol": SYM}],

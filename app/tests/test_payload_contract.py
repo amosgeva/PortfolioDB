@@ -270,3 +270,78 @@ class TestValueChartBasis:
 
         monkeypatch.setattr(payload, "datetime", _Later)
         assert build()["pvBasis"]["1Y"] == "all_history"
+
+
+class TestUpcomingEventsAndResearchLinks:
+    """Upcoming earnings / ex-dividend dates and the fund list, read from the
+    `upcoming_events` cache: the payload never asks the vendor."""
+
+    @staticmethod
+    def _row(sym, earnings=None, end=None, exdiv=None, fetched=None):
+        return {"symbol": sym, "earnings_date": earnings, "earnings_date_end": end, "ex_dividend_date": exdiv,
+                "fetched_at": fetched or datetime(2026, 3, 30, 5, 30, tzinfo=timezone.utc)}
+
+    @staticmethod
+    def _today(data):
+        return date.fromisoformat(data["asOf"][:10])
+
+    def _rows(self, monkeypatch, rows):
+        from dashboard import queries
+        monkeypatch.setattr(queries, "upcoming_events", lambda conn: rows)
+
+    def test_held_and_watched_symbols_are_listed_soonest_first_and_flagged(self, build, monkeypatch):
+        probe = build()
+        today = self._today(probe)
+        build.state["watch"] = ["SPY"]
+        self._rows(monkeypatch, [
+            self._row("SPY", earnings=today + timedelta(days=20), exdiv=today + timedelta(days=3)),
+            self._row("AAA", earnings=today + timedelta(days=7)),
+            self._row("QQQ", earnings=today + timedelta(days=2)),      # neither held nor watched
+            self._row("AAA2", earnings=today + timedelta(days=1)),     # unknown symbol
+        ])
+        data = build()
+        got = [(e["sym"], e["kind"], e["days"], e["soon"], e["held"]) for e in data["events"]]
+        assert got == [("SPY", "exdiv", 3, False, False), ("AAA", "earnings", 7, True, True),
+                       ("SPY", "earnings", 20, False, False)]
+        assert data["eventsFetchedAt"] == "2026-03-30T05:30:00+00:00"
+        assert data["degraded"] == []
+
+    def test_a_past_date_is_not_shown(self, build, monkeypatch):
+        today = self._today(build())
+        self._rows(monkeypatch, [self._row("AAA", earnings=today - timedelta(days=1), exdiv=today - timedelta(days=30))])
+        assert build()["events"] == []
+
+    def test_no_rows_is_an_empty_list_and_no_timestamp(self, build):
+        data = build()
+        assert data["events"] == [] and data["eventsFetchedAt"] is None and data["degraded"] == []
+
+    def test_a_failing_read_degrades_the_section_not_the_page(self, build, monkeypatch):
+        from dashboard import queries
+
+        def boom(conn):
+            raise RuntimeError("permission denied for table upcoming_events")
+        monkeypatch.setattr(queries, "upcoming_events", boom)
+        data = build()
+        assert data["events"] == []
+        assert data["degraded"] == ["upcoming events: RuntimeError"]
+        assert data["stocks"], "the rest of the payload is intact"
+
+    def test_funds_are_named_so_the_links_can_point_at_etf_pages(self, build):
+        build.state["watch"] = ["SPY", "QQQ"]
+        build.state["instruments"] = [
+            {"symbol": "AAA", "asset_type": "stock", "currency": "USD", "country": None, "sector": None},
+            {"symbol": "SPY", "asset_type": "etf", "currency": "USD", "country": None, "sector": None},
+            {"symbol": "QQQ", "asset_type": "ETF", "currency": "USD", "country": None, "sector": None},
+        ]
+        assert build()["etfSyms"] == ["QQQ", "SPY"]
+
+    def test_unknown_or_blank_asset_types_are_stocks(self):
+        from dashboard import payload
+        rows = [{"symbol": "AAA", "asset_type": None}, {"symbol": "BBB", "asset_type": ""},
+                {"symbol": "CCC", "asset_type": "Stock"}, {"symbol": "DDD", "asset_type": "Crypto"}]
+        assert payload._fund_symbols(rows, ["AAA", "BBB", "CCC", "DDD", "EEE"]) == ["DDD"]
+
+    def test_the_financial_datasets_etf_list_counts_too(self):
+        from dashboard import payload
+        assert payload._fund_symbols([], ["GLD", "NVDA"]) == ["GLD"]
+        assert payload._fund_symbols([{"symbol": "GLD", "asset_type": "stock"}], ["GLD"]) == ["GLD"]
