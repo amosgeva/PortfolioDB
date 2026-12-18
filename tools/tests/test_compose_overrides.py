@@ -490,7 +490,9 @@ def test_the_crontabs_split_collection_from_keyed_jobs():
     keyed = _cron_commands(ROOT / "docker" / "crontab-llm")
     assert collector, "docker/crontab has no jobs"
     assert keyed, "docker/crontab-llm has no jobs"
-    assert all("snapshot_prices.py" in c for c in collector), collector
+    assert all("snapshot_prices.py" in c or "upcoming_events.py" in c for c in collector), collector
+    assert any("upcoming_events.py" in c for c in collector), "the calendar job is a collector job: Yahoo, no key"
+    assert not any("upcoming_events.py" in c for c in keyed), keyed
     assert not any("snapshot_prices.py" in c for c in keyed), keyed
     assert any("advisor.py brief" in c for c in keyed)
     assert any("fd_weekly_enrichment.py" in c for c in keyed)

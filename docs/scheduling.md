@@ -15,6 +15,7 @@ docker compose logs -f scheduler-llm  # the brief and the enrichment
 |---|---|---|---|
 | `scheduler` | `snapshot_prices.py` | every 5 min | Exits immediately outside the collector window — the cron line does not know the window |
 | `scheduler` | `snapshot_prices.py --benchmarks` | every 15 min, Sun–Fri | The Markets strip (index futures, volatility). **Deliberately ignores the collector window**: futures quote while your market is shut, which is the only reason to collect them. Records no row in `snapshot_runs`, so Data Health and the MCP cutoff keep meaning "the portfolio's prices" |
+| `scheduler` | `upcoming_events.py` | 05:30 daily | Upcoming earnings and ex-dividend dates from yfinance, for held and watchlist symbols. Its own process, so a slow lookup cannot delay a price refresh; no market window, no key. The dashboard and the MCP server read the `upcoming_events` table it fills and never call Yahoo themselves. `make events` runs it now |
 | `scheduler-llm` | `advisor.py brief` | 07:00 Mon–Fri | Needs an LLM API key; without one it logs and moves on |
 | `scheduler-llm` | `fd_weekly_enrichment.py` | 06:00 Sat | Needs `FINANCIAL_DATASETS_API_KEY`; cache-first, so cheap |
 
