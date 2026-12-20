@@ -440,13 +440,17 @@ def test_the_dashboard_query_reads_the_same_rows(conn):
 def test_the_dashboard_query_reads_a_missing_table_as_no_events(conn):
     from dashboard import queries
 
+    # The rename is never committed. Postgres DDL is transactional, this
+    # connection sees its own uncommitted rename, and the query rolls back on
+    # UndefinedTable, which puts the table back. A committed rename would leave
+    # the database without the table if the run were killed before the restore.
     with conn.cursor() as cur:
         cur.execute("ALTER TABLE upcoming_events RENAME TO upcoming_events_off")
-    conn.commit()
     try:
         assert queries.upcoming_events(conn) == []
     finally:
         conn.rollback()
-        with conn.cursor() as cur:
-            cur.execute("ALTER TABLE upcoming_events_off RENAME TO upcoming_events")
-        conn.commit()
+    with conn.cursor() as cur:
+        cur.execute("SELECT to_regclass('public.upcoming_events'), to_regclass('public.upcoming_events_off')")
+        assert cur.fetchone() == ("upcoming_events", None), "the table is back under its own name"
+    conn.rollback()
