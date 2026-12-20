@@ -18,7 +18,61 @@
 # is published or run by the stack (publish.yml, security-scan.yml, the dev
 # overlay's services, a bare `docker build`) is `runtime`: a running service has
 # no package installer and no installer-vendored dependencies in it.
+#
+# Before them, a build-only `supercronic` stage compiles the scheduler binary;
+# `base` copies the one file out of it, and nothing else of that stage ships.
 
+# ── supercronic: cron for the two scheduler services, built from source ──────
+# supercronic is cron built for containers: it logs every job to stdout, needs
+# no root, and refuses to start on an invalid crontab instead of silently doing
+# nothing (the failure mode that makes plain cron in Docker so unpleasant).
+#
+# Built here rather than downloaded, because Trivy reads the Go version linked
+# into the binary and every Go standard-library advisory lands on it. Upstream's
+# release assets are rebuilt about once a month: on 2026-12-20 the newest
+# (v0.2.52) was linked with Go 1.27.4, while six HIGH net/http and mime
+# advisories (CVE-2026-97044/97047/97048/97049/97050/97053) were fixed only in
+# 1.27.5, and the pre-push scan refused to publish. With the toolchain pinned
+# below, a Go fix is a Dependabot bump of that one digest, not a wait for
+# upstream.
+#
+# What is pinned, so a rebuild cannot silently change the binary:
+#   * the toolchain image, by digest (Dependabot proposes the bumps, as it does
+#     for the Python base below);
+#   * the source, by commit: the tag's name only feeds `main.Version`, and the
+#     fetch names the commit the tag pointed at when it was reviewed, so a
+#     moved tag cannot change what is built;
+#   * the module graph, by upstream's go.sum, which `go build` checks every
+#     downloaded module against (and the checksum database checks go.sum).
+# The flags are upstream's own build.sh: static (CGO_ENABLED=0), linux, the
+# version stamped into main.Version. `-trimpath` keeps the builder's paths out
+# of the binary. GOTOOLCHAIN=local stops the go command from fetching a
+# different toolchain than the pinned image carries.
+#
+# --platform=$BUILDPLATFORM runs the compiler natively and cross-compiles for
+# TARGETARCH, so publish.yml's arm64 build needs no emulated Go toolchain.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS supercronic
+ARG SUPERCRONIC_VERSION=v0.2.52
+ARG SUPERCRONIC_COMMIT=f3c366a413c50a240d91f52df125c3d5d2ad2896
+ARG TARGETARCH
+ENV CGO_ENABLED=0 \
+    GOOS=linux \
+    GOTOOLCHAIN=local
+WORKDIR /src
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64|arm64) ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    git init -q .; \
+    git fetch -q --depth 1 https://github.com/aptible/supercronic.git "${SUPERCRONIC_COMMIT}"; \
+    git checkout -q --detach FETCH_HEAD; \
+    test "$(git rev-parse HEAD)" = "${SUPERCRONIC_COMMIT}"; \
+    GOARCH="${TARGETARCH:-amd64}" go build -mod=readonly -trimpath \
+      -ldflags="-X 'main.Version=${SUPERCRONIC_VERSION}'" -o /out/supercronic .; \
+    go version /out/supercronic
+
+# ── base ─────────────────────────────────────────────────────────────────────
 # Pinned by digest, not by tag. `python:3.14-slim` is a moving target — a
 # rebuild of the same commit a month later got a different Debian snapshot and
 # a different patch release, so "the image CI tested" and "the image a user
@@ -27,40 +81,7 @@
 # moves, and the weekly scan (security-scan.yml) says when a bump is overdue.
 FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS base
 
-# supercronic: cron built for containers — logs every job to stdout, needs no
-# root, and refuses to start on an invalid crontab instead of silently doing
-# nothing (the failure mode that makes plain cron in Docker so unpleasant).
-#
-# Pinned by version and verified by SHA-256 per architecture, so a rebuild can
-# never silently swap the binary. TARGETARCH is supplied by BuildKit, which
-# keeps this working for the multi-arch build in Phase 6.
-#
-# The curl below is -L, so it follows redirects. `--proto '=https'` and
-# `--proto-redir '=https'` keep every hop on TLS: without the second one a
-# redirect to http:// is followed happily, and the download becomes tamperable
-# by anything on the path. The sha256sum check that follows would catch a
-# swapped binary, but only after it had been written to disk.
-# v0.2.51 (2026-10-21) is built with Go 1.27.3. Go 1.27.2 (v0.2.50) carried a
-# HIGH crypto/x509 advisory, and earlier Go releases others in net/http, http2
-# and crypto/tls, all reported by the weekly Trivy scan against the binary.
-# Checksums computed from the release assets on 2026-11-14; each matches the
-# SHA-1 in the release notes and the sha256 GitHub's API records.
-ARG SUPERCRONIC_VERSION=v0.2.51
-ARG TARGETARCH
-RUN set -eu; \
-    case "${TARGETARCH:-amd64}" in \
-      amd64) sha=cc232108374e8e2b537045f2d5eaa1229f619db314c3ba6a14d38b35dc0aa123 ;; \
-      arm64) sha=4ae22576a78223d8ccdf5f3b3660a5cbb5288416bf0ca96afc4a36d195932b94 ;; \
-      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    apt-get update && apt-get install -y --no-install-recommends curl ca-certificates; \
-    curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-      -o /usr/local/bin/supercronic \
-      "https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH:-amd64}"; \
-    echo "${sha}  /usr/local/bin/supercronic" | sha256sum -c -; \
-    chmod +x /usr/local/bin/supercronic; \
-    apt-get purge -y --auto-remove curl; \
-    rm -rf /var/lib/apt/lists/*
+COPY --from=supercronic /out/supercronic /usr/local/bin/supercronic
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

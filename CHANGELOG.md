@@ -39,6 +39,36 @@ role is granted the new table. Restart the `scheduler` service so it picks up th
 new crontab line (05:30 daily); until the first run the card says no dates have
 been fetched, or run `make events`. Nothing about how a figure is computed changes.
 
+### Security
+
+- **supercronic v0.2.52, compiled in the image build with Go 1.27.5.** Six HIGH
+  Go standard-library advisories published in December (CVE-2026-97044,
+  97047, 97048, 97049, 97050, 97053; `net/http`, `mime`, `encoding/json`) are
+  fixed only in Go 1.27.5. Upstream's newest release asset is linked with
+  1.27.4, so the pre-push scan refused to publish. `app/Dockerfile` now builds
+  the scheduler's binary from upstream's source in a build-only stage: the
+  source pinned by commit, the module graph by upstream's `go.sum`, and the Go
+  toolchain image by digest, which Dependabot keeps current. Nothing else of
+  that stage reaches the image, and the scheduler services run it unchanged.
+- **Six dated `.trivyignore` entries for images built from v1.8.0's source.**
+  The weekly rebuild of `:1` and `:1.8` builds the v1.8.0 tag, which still
+  downloads upstream's v0.2.51 binary (Go 1.27.3), and the Monday scan reads
+  the images already published. Each entry gives the reachability reasoning
+  and comes out once a release built with the source-built binary has replaced
+  `:1`.
+
+### Dependencies
+
+- pgAdmin 9.20.0 (`tools` profile only); Postgres 16.16 at the digest the tag
+  now names (a Debian base refresh of the same Postgres release; the data
+  directory is unaffected).
+- CI actions: `actions/setup-node` 7.2.0, `sigstore/cosign-installer` 4.1.4.
+- Front-end toolchain: ESLint 10.16, Playwright 1.65.2, jsdom 31.0.1, globals
+  17.15, the two variable fonts 5.3.1, and the transitive `cross-spawn` 7.1.2
+  and `minimatch` 11.0.10. The committed `app.js` / `app.css` bundle is
+  unchanged: `npm run build:check` rebuilds it with the new toolchain and
+  compares.
+
 ## [1.8.0] — 2026-11-15
 
 The release that answers an independent audit of 1.7.6/1.7.7: security,
