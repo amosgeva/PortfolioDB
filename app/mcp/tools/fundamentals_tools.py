@@ -53,6 +53,29 @@ def register(mcp: FastMCP) -> None:
         return fundamentals_service.earnings_history(symbol, limit)
 
     @mcp.tool
+    def get_upcoming_events(
+        symbols: Annotated[
+            list[str] | None, Field(max_length=fundamentals_service.MAX_NEWS_SYMBOLS)
+        ] = None,
+        days_ahead: Annotated[int, Field(ge=1, le=fundamentals_service.MAX_DAYS_AHEAD)] = 90,
+    ) -> dict[str, Any]:
+        """Upcoming earnings and ex-dividend dates, soonest first.
+
+        Vendor (yfinance) estimates read from a table the collector refreshes
+        daily; an unconfirmed earnings report has a date_end, and window_open
+        once that window has started (the report may come any day up to
+        date_end). Needs no Financial Datasets data. Funds have no earnings
+        calendar at Yahoo, so an ETF normally returns nothing. An event marked
+        ``stale`` has not been confirmed for ``stale_after_days``; check
+        ``fetched_at`` before relying on a date.
+
+        Args:
+            symbols: subset or None = held + watchlist universe.
+            days_ahead: how far to look (events further out are left out).
+        """
+        return fundamentals_service.upcoming_events(symbols, days_ahead)
+
+    @mcp.tool
     def get_filings(symbol: str, limit: Rows = 10) -> list[dict[str, Any]]:
         """Recent SEC filings (filing_type + filing_date + URL)."""
         return fundamentals_service.filings(symbol, limit)

@@ -15,6 +15,7 @@ import * as F from '../core/format.js';
 import { FEED } from '../ui/icons.js';
 import { toast } from '../ui/toast.js';
 import { goNative } from '../ui/nav.js';
+import { renderUpcoming } from './upcoming.js';
 
 const READ_KEY = 'pdb_alerts_read';
 function readSet() {
@@ -153,5 +154,6 @@ export function initAlerts() {
   const manage = $('[data-manage-alerts]');
   if (manage) manage.addEventListener('click', () => goNative('manage'));
   renderAlertList();
+  renderUpcoming();
   renderFeed();
 }

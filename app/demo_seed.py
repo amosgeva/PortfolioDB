@@ -78,6 +78,18 @@ TRADES = [
 
 CASH = [("Broker A", 4820.55), ("Broker B", 1290.00)]
 
+# Upcoming earnings and ex-dividend dates, as days from the day of seeding:
+# symbol -> (earnings start, earnings window end or None, ex-dividend or None).
+# Invented, like the prices. One report inside a week (the flagged case), one
+# unconfirmed window, one watchlist symbol. The funds have none, as at Yahoo.
+UPCOMING = {
+    "NVDA": (4, None, None),
+    "AAPL": (38, None, 9),
+    "MSFT": (31, 36, 16),
+    "JNJ": (24, None, 12),
+    "AMD": (45, 50, None),
+}
+
 # A fictional brief, so the Advisor tab shows its real shape on a fresh install.
 # Written by hand on purpose: seeding must not need an API key, spend money, or
 # touch the network. The text is deliberately generic and is not advice.
@@ -254,6 +266,30 @@ def seed(conn, prices: dict[str, list[tuple[datetime, float]]]) -> dict[str, int
         (last_ts, last_ts + timedelta(seconds=9), len(UNIVERSE), len(UNIVERSE)),
     )
 
+    # The calendar the daily upcoming_events.py job would have cached, so the
+    # Upcoming cards show what they look like in use. Written here for the
+    # same reason as the brief below: seeding must not reach the network.
+    for sym, (earn, earn_end, exdiv) in UPCOMING.items():
+        run(
+            conn,
+            """
+            INSERT INTO upcoming_events(symbol, earnings_date, earnings_date_end, ex_dividend_date, fetched_at)
+            VALUES (%s, %s, %s, %s, now())
+            ON CONFLICT (symbol) DO UPDATE
+               SET earnings_date = EXCLUDED.earnings_date,
+                   earnings_date_end = EXCLUDED.earnings_date_end,
+                   ex_dividend_date = EXCLUDED.ex_dividend_date,
+                   fetched_at = EXCLUDED.fetched_at
+            """,
+            (
+                sym,
+                today + timedelta(days=earn),
+                today + timedelta(days=earn_end) if earn_end is not None else None,
+                today + timedelta(days=exdiv) if exdiv is not None else None,
+            ),
+        )
+    counts["events"] = len(UPCOMING)
+
     # One advisor brief, so the Advisor tab shows what it looks like in use
     # rather than an empty state. Written here rather than generated: seeding
     # must not require an API key, cost money, or reach the network.
@@ -305,7 +341,8 @@ def main() -> int:
         "Seeded fictional demo data: "
         f"{counts['instruments']} instruments, {counts['lots']} lots, "
         f"{counts['snapshots']} price snapshots, {counts['cash']} cash rows, "
-        f"{counts.get('briefs', 0)} advisor brief."
+        f"{counts.get('briefs', 0)} advisor brief, "
+        f"{counts.get('events', 0)} upcoming-event rows."
     )
     print("Prices are a seeded random walk — not market data.")
     print(

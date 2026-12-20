@@ -99,6 +99,8 @@ random-walk prices, not anyone's holdings.</sub>
 - **Splits adjusted at read time**: `corporate_actions` is the source of truth and `lots`/`price_snapshots` are never rewritten, so the append-only invariant holds and an adjustment is undone by deleting its row. A split the collector recorded changes nothing until you approve it, because only you know whether your broker credited the shares: `docker compose run --rm dashboard python app/check_splits.py` lists pending ones, and `--approve SYMBOL:YYYY-MM-DD --shares-credited` (or `--quantities-already-post-split`) applies one ([methodology](docs/methodology.md)).
 - **Price alerts**: armed in Manage → Alerts on a held or watchlisted symbol, stored in the database, and shown armed or triggered in the Alerts & News view against the latest collected price. Deactivated, never deleted, from the page. There are no push notifications: an alert shows as triggered when you look.
 - **Markets strip**: index futures and volatility above the returns row, so the dashboard says something during the hours your own holdings have no prints — futures quote nearly 23 hours, and a pre-market equity quote usually does not exist at all. Context only: benchmarks have no lots, so they cannot reach any position, cost-basis or return calculation, and they stay out of the watchlist rail and Data Health. Set the symbols in Manage → Settings (`SYMBOL:Label`, any yfinance symbol — `^TA125.TA`, `^STOXX50E`, `GC=F`, `BTC-USD`); clear the field to hide the strip.
+- **Upcoming earnings and ex-dividends**: a daily collector job (`app/upcoming_events.py`, yfinance `Ticker.calendar`) caches the next earnings report and ex-dividend date for your holdings and watchlist in `upcoming_events`. Alerts & News lists them with earnings inside the next 7 days flagged, and Fundamentals and the symbol drawer show a symbol's own dates. Funds have no calendar at Yahoo, and an ex-dividend date shows only once the next one is declared. A date Yahoo has not confirmed for three days is marked as not refreshed. Vendor estimates, read from the database: the dashboard never calls Yahoo, and a failed lookup never touches a price refresh or overwrites a date already stored. `make events` refreshes now; the MCP server exposes them as `get_upcoming_events`.
+- **Research links**: the symbol drawer links each holding to StockAnalysis, Earnings Whispers, Dataroma, WhaleWisdom and InsiderBolt. Plain outbound links built in your browser from the ticker, opened only when you click: nothing is fetched or sent beforehand.
 - **Streamlit dashboard** with KPIs, holdings, equity curve, market movers, period statistics (best/worst day, week and month, consistency, streaks), fundamentals, news, a data-health panel, an Advisor tab, and a one-click HTML executive report. The read-only views are open to whoever can reach the port; everything that writes — Manage (trades, watchlist, cash, alerts, settings) and the Advisor's model calls — needs the dashboard password, `PORTFOLIODB_DASHBOARD_PASSWORD`.
 - **Advisor layer** (optional): injects your `philosophy.md` + live portfolio snapshot + recent chat into every model call. Works with Anthropic, OpenAI, OpenRouter, or a **fully local model via Ollama** — so your financial data can stay on your machine, LLM included. Persists structured briefs to `advisor_briefs`. Streaming chat in the dashboard. See [docs/llm-providers.md](docs/llm-providers.md).
 - **Fundamentals enrichment** (optional): a weekly pull from Financial Datasets populates `fd_*` tables (company facts, financial metrics, earnings, filings, insider trades, institutional ownership, news).
@@ -392,6 +394,7 @@ PortfolioDB/
 │   ├── check_splits.py        # Split review (--approve) + scanner, cross-checked against the vendor
 │   ├── db.py                  # Postgres connection helpers
 │   ├── snapshot_prices.py     # yfinance price collector
+│   ├── upcoming_events.py     # Daily yfinance earnings / ex-dividend calendar cache
 │   ├── fd_store.py            # Financial Datasets persistence + read API
 │   ├── fd_weekly_enrichment.py
 │   ├── add_lot.py / sell_lot.py / set_cash.py / set_watchlist.py / positions.py
@@ -404,7 +407,7 @@ PortfolioDB/
 │   │   ├── deps.py            # psycopg2 ThreadedConnectionPool
 │   │   ├── services/          # positions, prices, pnl, kpis, activity, analytics,
 │   │   │                      # fundamentals, health, cutoff, data_quality, review
-│   │   ├── tools/             # @mcp.tool registrations (47 tools)
+│   │   ├── tools/             # @mcp.tool registrations (48 tools)
 │   │   ├── resources/         # portfolio:// URIs (7 resources)
 │   │   ├── prompts/           # Pre-built analyses (7 prompts)
 │   │   └── tests/             # KPI parity, reconciliation, null contracts
@@ -508,7 +511,7 @@ The MCP server reuses the same `portfolio.compute_fifo_merged` engine as the das
 
 | Surface | Count | Examples |
 |---|---|---|
-| **Tools** | 47 | `get_portfolio_review_snapshot` (everything from one cutoff — start here), `get_data_quality`, `get_trade_quality`, `get_portfolio_kpis`, `get_positions`, `get_realized_pnl`, `get_unrealized_pnl`, `compare_methods`, `get_price_history`, `get_top_movers`, `get_concentration`, `get_allocation`, `get_correlation_matrix`, `get_drawdown_stats`, `get_period_returns`, `get_benchmark_comparison`, `get_company_facts`, `get_lots`, `get_cash_balance`, … |
+| **Tools** | 48 | `get_portfolio_review_snapshot` (everything from one cutoff — start here), `get_data_quality`, `get_trade_quality`, `get_portfolio_kpis`, `get_positions`, `get_realized_pnl`, `get_unrealized_pnl`, `compare_methods`, `get_price_history`, `get_top_movers`, `get_concentration`, `get_allocation`, `get_correlation_matrix`, `get_drawdown_stats`, `get_period_returns`, `get_benchmark_comparison`, `get_company_facts`, `get_lots`, `get_cash_balance`, … |
 | **Resources** | 7 | `portfolio://summary`, `portfolio://positions/current`, `portfolio://kpis/today`, `portfolio://schema`, `portfolio://conventions`, `portfolio://reports/executive/latest`, `portfolio://philosophy` |
 | **Prompts** | 7 | `morning_brief`, `analyze_concentration_risk`, `review_recent_activity`, `compare_methods_brief`, `pre_trade_check`, `fundamentals_brief`, `drawdown_review` |
 
@@ -690,7 +693,7 @@ git config core.hooksPath .githooks
 - `philosophy.md` is **gitignored.** It contains personal financial context. Use the `.template` to start; edit the real file locally.
 - The database lives in the `pgdata` named volume (or a directory you point at via an override). Postgres owns it — never edit, move, or delete files inside it while the stack is running.
 - `.env`, `cache/`, `backups/`, and `archive/` are gitignored.
-- Nothing phones home. The image turns off Streamlit's usage statistics (`STREAMLIT_BROWSER_GATHER_USAGE_STATS=false`); a host run needs `--browser.gatherUsageStats false` for the same. Otherwise the only outbound requests are yfinance price lookups, your LLM provider if you enable the advisor, Financial Datasets if you enable enrichment, and ticker logos — fetched into a local cache by `fetch_ticker_logos.py`, and loaded from the logo CDN by your browser only if you set `PORTFOLIODB_LOGO_CDN`. The dashboard's fonts are self-hosted.
+- Nothing phones home. The image turns off Streamlit's usage statistics (`STREAMLIT_BROWSER_GATHER_USAGE_STATS=false`); a host run needs `--browser.gatherUsageStats false` for the same. Otherwise the only outbound requests are yfinance price and calendar lookups, your LLM provider if you enable the advisor, Financial Datasets if you enable enrichment, and ticker logos — fetched into a local cache by `fetch_ticker_logos.py`, and loaded from the logo CDN by your browser only if you set `PORTFOLIODB_LOGO_CDN`. The dashboard's fonts are self-hosted.
 
 ---
 

@@ -49,6 +49,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE portfoliouser IN SCHEMA public
 --                     (cutoff, portfolio://philosophy, the prompts)
 --   advisor_briefs  — portfolio://reports/executive/latest
 --   fd_*            — the fundamentals tools and the executive report
+--   upcoming_events — get_upcoming_events (yfinance earnings / ex-dividend cache)
 --   corporate_actions_in_effect — read by lot_open_quantities() (1.8.0 ledger
 --                     core), the SQL net-quantity function the active-symbol
 --                     queries call; it runs as the caller, so the caller needs
@@ -65,6 +66,7 @@ BEGIN
     'fd_company_facts', 'fd_financial_metrics', 'fd_financial_statements',
     'fd_earnings', 'fd_filings', 'fd_insider_trades',
     'fd_institutional_ownership', 'fd_news',
+    'upcoming_events',
     'corporate_actions_in_effect'
   ] LOOP
     IF to_regclass('public.' || t) IS NOT NULL THEN

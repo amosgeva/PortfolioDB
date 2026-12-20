@@ -24,6 +24,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+import upcoming_events as upcoming_events_module
 from psycopg2 import sql
 
 from app.mcp.services import common
@@ -126,11 +127,46 @@ def fd_freshness() -> dict[str, Any]:
     return out
 
 
+def upcoming_events_freshness() -> dict[str, Any]:
+    """When the earnings / ex-dividend cache was last refreshed, and how many
+    of its dated rows the vendor has not confirmed lately (`stale_rows`).
+
+    The job that fills it records nothing in snapshot_runs, so this is the
+    only place a calendar that stopped refreshing shows up.
+    """
+    with get_conn() as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT MAX(fetched_at), COUNT(*),
+                           COUNT(*) FILTER (
+                             WHERE (earnings_date IS NOT NULL OR ex_dividend_date IS NOT NULL)
+                               AND fetched_at < now() - make_interval(days => %s))
+                    FROM upcoming_events
+                    """,
+                    (upcoming_events_module.STALE_AFTER_DAYS,),
+                )
+                latest, total, stale = cur.fetchone()
+            return {
+                "latest_fetched_at": latest.isoformat() if latest else None,
+                "row_count": int(total or 0),
+                "stale_rows": int(stale or 0),
+                "stale_after_days": upcoming_events_module.STALE_AFTER_DAYS,
+            }
+        except Exception as e:
+            # Migration 008 not applied, or the read-only role not re-granted:
+            # informational, in words rather than the driver's text.
+            conn.rollback()
+            return {"error": explain_db_error(e)}
+
+
 def server_health() -> dict[str, Any]:
     """Full health payload returned by the get_health tool."""
     db = db_status()
     snap = last_snapshot_run() if db["reachable"] else None
     fd = fd_freshness() if db["reachable"] else {}
+    events = upcoming_events_freshness() if db["reachable"] else {}
 
     snap_payload: dict[str, Any] | None = None
     if snap is not None:
@@ -153,4 +189,5 @@ def server_health() -> dict[str, Any]:
         "db": db,
         "last_snapshot_run": snap_payload,
         "fd_freshness": fd,
+        "upcoming_events": events,
     }

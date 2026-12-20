@@ -68,3 +68,4 @@ run `apply_schema.py` against the result.)
 | `005_corporate_actions_ratio_finite.sql` | `corporate_actions` ratio not NaN and consistent with `kind`; `price_snapshots.last_price > 0`. |
 | `006_price_alerts_and_lot_audit.sql` | `price_alerts` (Manage → Alerts) and `lot_deletions` (the audit row for each lot deleted from the Manage page). |
 | `007_reserved_account_names.sql` | `*_account_not_reserved` on `lots`, `income`, `cash_snapshots`: no account folds to `(none)` — the label for `account IS NULL` — through `pdb_account_fold` (every character but A–Z, a–z, `(`, `)` deleted, then A–Z lowercased; no Unicode tables or locale; = `account_names.fold`). Refuses, changing nothing, while a row uses it. |
+| `008_upcoming_events.sql` | `upcoming_events`: one row per symbol of yfinance earnings and ex-dividend dates, replaced in place by `app/upcoming_events.py`. A cache of a vendor calendar, not ledger data. |

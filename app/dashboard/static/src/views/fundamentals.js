@@ -7,6 +7,7 @@ import { html, setHTML, safeUrl } from '../core/html.js';
 import { app } from '../core/state.js';
 import * as F from '../core/format.js';
 import { item } from '../core/dict.js';
+import { eventsFor, dayLabel, whenLabel, earningsLabel } from '../core/events.js';
 
 function fpct(x, d) { return x == null ? '—' : F.num(Number(x) * 100, d == null ? 1 : d) + '%'; }
 function fratio(x, d) { return x == null ? '—' : F.num(Number(x), d == null ? 2 : d); }
@@ -43,6 +44,22 @@ function card(title, body, extra) {
 }
 function emptyRow(cols, text) { return html`<tr><td colspan="${cols}"><div class="empty">${text}</div></td></tr>`; }
 
+// The next earnings report and ex-dividend date for a held or watched symbol,
+// from the collector's cache. It does not depend on the Financial Datasets
+// enrichment, so a symbol with no fundamentals on file still shows it. Funds
+// have no earnings calendar at Yahoo, so an ETF normally has no card.
+function upcomingCard(sym) {
+  const ev = eventsFor(sym);
+  if (!ev.earnings && !ev.exdiv) return null;
+  const earn = ev.earnings
+    ? html`${statBox('Next earnings', html`${earningsLabel(ev.earnings)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${whenLabel(ev.earnings)}${ev.earnings.stale ? ' · not refreshed lately' : ''}</span>${ev.earnings.soon ? html` <span class="tag tag--warn">WITHIN 7 DAYS</span>` : ''}`)}`
+    : statBox('Next earnings', 'not scheduled');
+  const exd = ev.exdiv
+    ? statBox('Next ex-dividend', html`${dayLabel(ev.exdiv.date)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${whenLabel(ev.exdiv)}${ev.exdiv.stale ? ' · not refreshed lately' : ''}</span>`)
+    : '';
+  return html`<section class="card" style="margin-top:20px" data-upcoming-card><div class="card__bd" style="display:flex;gap:32px;flex-wrap:wrap">${earn}${exd}</div></section>`;
+}
+
 export function renderFundamentals() {
   const sel = $('#fd-symbol'), host = $('#fd-body');
   if (!sel || !host) return;
@@ -55,10 +72,13 @@ export function renderFundamentals() {
   }
   const sym = sel.value, fd = item(app.D.fundamentals || {}, sym);
   setText($('#fd-asof'), app.D.asOf ? 'As of ' + app.D.asOf : '');
-  if (!fd) { setHTML(host, html`<div class="empty">No fundamentals on file for ${sym}.</div>`); return; }
+  if (!fd) { setHTML(host, html`<div class="empty">No fundamentals on file for ${sym}.</div>${upcomingCard(sym) || ''}`); return; }
 
   const m = fd.metrics;
   const out = [html`<section class="card"><div class="card__bd" style="display:flex;gap:24px;flex-wrap:wrap;align-items:center"><div><div style="font-size:var(--fs-xl);font-weight:700">${fd.name}</div><div style="font-size:var(--fs-meta);color:var(--muted)">${sym + ' · ' + (fd.exchange || '—')}</div></div><div style="flex:1"></div>${statBox('Sector', fd.sector)}${statBox('Industry', fd.industry)}${statBox('Market cap', m && m.market_cap != null ? F.compact(m.market_cap) : '—')}</div></section>`];
+
+  const upcoming = upcomingCard(sym);
+  if (upcoming) out.push(upcoming);
 
   if (fd.isEtf) {
     out.push(html`<section class="card" style="margin-top:20px"><div class="card__bd"><div class="empty">${sym} is an ETF / fund — Financial Datasets carries news only (see Alerts &amp; News), no fundamentals.</div></div></section>`);

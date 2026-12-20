@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-EXPECTED_TOOLS = 47
+EXPECTED_TOOLS = 48
 EXPECTED_PROMPTS = {
     "morning_brief", "analyze_concentration_risk", "review_recent_activity",
     "compare_methods_brief", "pre_trade_check", "fundamentals_brief",

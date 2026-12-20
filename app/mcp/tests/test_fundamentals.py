@@ -78,3 +78,92 @@ def test_freshness_scopes_to_symbol(env_token, fake_db):
     assert out["symbol"] == "AAPL"
     for s in out["sections"].values():
         assert s.get("row_count", 0) == 0
+
+
+# ───────────────────────── upcoming events ─────────────────────────
+
+
+def _today():
+    from datetime import datetime
+    from app.mcp.services.cutoff import LOCAL_TZ
+    return datetime.now(LOCAL_TZ).date()
+
+
+def _event_rows(today):
+    from datetime import timedelta
+    stamp = datetime(2026, 12, 18, 5, 30, tzinfo=timezone.utc)
+    cols = ["symbol", "earnings_date", "earnings_date_end", "ex_dividend_date", "fetched_at"]
+    rows = [
+        ("AAPL", today + timedelta(days=40), None, today + timedelta(days=5), stamp),
+        ("NVDA", today + timedelta(days=3), None, None, stamp),
+        ("SPY", None, None, today + timedelta(days=10), stamp),
+        ("OLD", today - timedelta(days=2), None, today - timedelta(days=9), stamp),
+    ]
+    return cols, rows
+
+
+def test_upcoming_events_reads_the_cache_for_held_and_watched_symbols(env_token, fake_db):
+    from app.mcp.services import fundamentals
+    cols, rows = _event_rows(_today())
+    fake_db(responses=[
+        (["symbol", "held"], [("AAPL", True), ("NVDA", True), ("SPY", False), ("OLD", False)], "lot_open_quantities"),
+        (cols, rows, "FROM upcoming_events"),
+    ], cycle=False)
+    out = fundamentals.upcoming_events()
+    assert [(e["symbol"], e["kind"]) for e in out["events"]] == [
+        ("NVDA", "earnings"), ("AAPL", "ex_dividend"), ("SPY", "ex_dividend"), ("AAPL", "earnings")]
+    nvda = out["events"][0]
+    assert nvda["days_until"] == 3 and nvda["earnings_within_soon_days"] is True and nvda["held"] is True
+    assert out["events"][-1]["earnings_within_soon_days"] is False
+    assert out["events"][2]["held"] is False, "SPY is only on the watchlist"
+    assert out["earnings_soon_days"] == 7
+    assert out["fetched_at"] == "2026-12-18T05:30:00+00:00"
+    assert out["days_ahead"] == 90 and out["events"][0]["date_end"] is None
+    assert out["stale_after_days"] == 3
+    assert nvda["window_open"] is False
+    assert nvda["fetched_at"] == "2026-12-18T05:30:00+00:00"
+    assert isinstance(nvda["stale"], bool)
+
+
+def test_upcoming_events_days_ahead_and_symbol_filter(env_token, fake_db):
+    from app.mcp.services import fundamentals
+    cols, rows = _event_rows(_today())
+    fake_db(responses=[
+        (["symbol", "held"], [("AAPL", True), ("NVDA", True)]),
+        (cols, rows[:2], "ANY(%s)"),
+    ], cycle=False)
+    out = fundamentals.upcoming_events(["aapl", "nvda"], days_ahead=10)
+    assert [(e["symbol"], e["kind"]) for e in out["events"]] == [("NVDA", "earnings"), ("AAPL", "ex_dividend")]
+
+
+def test_upcoming_events_with_nothing_tracked_is_empty_not_an_error(env_token, fake_db):
+    from app.mcp.services import fundamentals
+    fake_db(responses=[(["symbol", "held"], [])], cycle=False)
+    out = fundamentals.upcoming_events()
+    assert out["events"] == [] and out["fetched_at"] is None
+
+
+def test_upcoming_events_rejects_a_bad_window_and_bad_symbols(env_token):
+    import pytest
+    from app.mcp.services import fundamentals
+    for days in (0, -1, 366, True, "90"):
+        with pytest.raises(ValueError):
+            fundamentals.upcoming_events(None, days)
+    with pytest.raises(ValueError):
+        fundamentals.upcoming_events([""], 30)
+    with pytest.raises(ValueError):
+        fundamentals.upcoming_events(["A"] * (fundamentals.MAX_NEWS_SYMBOLS + 1), 30)
+
+
+def test_upcoming_events_is_a_registered_read_tool(env_token, fake_db):
+    import asyncio
+    from fastmcp import FastMCP
+    from app.mcp.tools import fundamentals_tools
+
+    mcp = FastMCP(name="t")
+    fundamentals_tools.register(mcp)
+    tools = asyncio.run(mcp.list_tools())
+    tool = next(t for t in tools if t.name == "get_upcoming_events")
+    props = tool.parameters["properties"]
+    assert set(props) == {"symbols", "days_ahead"}
+    assert props["days_ahead"]["maximum"] == 365

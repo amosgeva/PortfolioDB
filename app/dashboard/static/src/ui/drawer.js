@@ -12,6 +12,8 @@ import { symBadge } from './symbols.js';
 import { kpiEvidence } from './evidence.js';
 import { spanMs, lotMarkers } from '../views/price-chart.js';
 import { item } from '../core/dict.js';
+import { researchLinks, isFund } from '../core/research.js';
+import { eventsFor, dayLabel, whenLabel, earningsLabel } from '../core/events.js';
 
 let el, scrim, hd, bd, foot, prevFocus = null;
 const hooks = { switchView: () => {}, openFundamentalsFor: () => {}, isPaletteOpen: () => false };
@@ -76,6 +78,10 @@ export function openDrawer(sym) {
   } else {
     parts.push(html`<div style="margin-top:12px;font-size:var(--fs-sm);color:var(--muted)">Watchlist symbol — no open position.</div>`);
   }
+  const ev = eventsFor(sym);
+  if (ev.earnings || ev.exdiv) {
+    parts.push(html`<div class="drawer__sect">Upcoming</div><ul class="drawer__ev">${ev.earnings ? html`<li><span class="tag ${ev.earnings.soon ? 'tag--warn' : 'tag--neu'}">EARNINGS</span><span class="num">${earningsLabel(ev.earnings)}</span><span class="n">${whenLabel(ev.earnings)}${ev.earnings.stale ? ' · not refreshed lately' : ''}</span></li>` : ''}${ev.exdiv ? html`<li><span class="tag tag--neu">EX-DIV</span><span class="num">${dayLabel(ev.exdiv.date)}</span><span class="n">${whenLabel(ev.exdiv)}${ev.exdiv.stale ? ' · not refreshed lately' : ''}</span></li>` : ''}</ul>`);
+  }
   const chart = chartHTML(sym);
   if (chart) parts.push(html`<div class="drawer__sect">Price · 3M <span class="n">your trades marked</span></div>${chart}`);
   const symAll = (app.D.histLots || []).filter((l) => l.symbol === sym);
@@ -92,6 +98,10 @@ export function openDrawer(sym) {
       const url = safeUrl(n.url);
       return html`<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div style="font-size:var(--fs-sm);font-weight:600;line-height:1.4">${url ? html`<a href="${url}" target="_blank" rel="noopener noreferrer">${n.title}</a>` : n.title}</div><div style="font-size:var(--fs-micro);color:var(--muted);margin-top:3px">${(n.src || '') + ' · ' + (n.time || '')}</div></div>`;
     })}</div>`);
+  }
+  const links = researchLinks(sym, { etf: isFund(app.D, sym) });
+  if (links.length) {
+    parts.push(html`<div class="drawer__sect">Research <span class="n">opens in a new tab</span></div><div class="drawer__links">${links.map((l) => html`<a class="chip" href="${safeUrl(l.href)}" target="_blank" rel="noopener noreferrer" data-research="${l.id}">${l.label}</a>`)}</div>`);
   }
   setHTML(bd, html`${parts}`);
   setHTML(foot, html`<button type="button" class="btn btn--ghost" data-drawer-close>Close</button>${symAll.length > lots.length ? html`<button type="button" class="btn btn--ghost" data-drawer-history>All lots →</button>` : ''}<button type="button" class="btn" data-drawer-fd>Full fundamentals →</button>`);

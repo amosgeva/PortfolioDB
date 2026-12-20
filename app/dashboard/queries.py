@@ -10,6 +10,7 @@ from __future__ import annotations
 from psycopg2 import errors as psycopg2_errors
 
 import reporting_tz
+import upcoming_events as upcoming_events_module
 from db import fetch_all
 
 TZ_NAME = reporting_tz.tz_name()
@@ -212,3 +213,17 @@ def news_max_fetched_at(conn):
     """Newest fd_news.fetched_at (None if the table is empty)."""
     rows = fetch_all(conn, "SELECT MAX(fetched_at) AS m FROM fd_news")
     return rows[0]["m"] if rows else None
+
+
+def upcoming_events(conn) -> list[dict]:
+    """Stored upcoming earnings / ex-dividend dates; [] when the table does not
+    exist (migration 008 not applied yet). Same rule as `price_alerts`: that is
+    the only failure absorbed."""
+    try:
+        return upcoming_events_module.fetch_rows(conn)
+    except psycopg2_errors.UndefinedTable:
+        conn.rollback()
+        return []
+    except Exception:
+        conn.rollback()
+        raise
