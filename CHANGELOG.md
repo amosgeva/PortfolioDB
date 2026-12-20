@@ -16,6 +16,8 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-20
+
 ### Added
 
 - **Upcoming earnings and ex-dividend dates.** A daily collector job,
@@ -2429,7 +2431,8 @@ Single currency (mixed currencies are **wrong, not approximate**), equities and
 ETFs only, no broker sync, no authentication, no shorts, one person's portfolio.
 See "Scope and limitations" in the README before installing.
 
-[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.9.0
 [1.8.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.8.0
 [1.7.7]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.7.7
 [1.7.6]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.7.6
