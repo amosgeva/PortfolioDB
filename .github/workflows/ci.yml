@@ -276,10 +276,11 @@ jobs:
   # suites run *inside* the image as well, which is what actually proves the
   # dependency set resolved on whatever `FROM` now names.
   #
-  # amd64 only. The one arch-sensitive line is the supercronic SHA `case`, and
-  # covering arm64 here would mean QEMU plus an emulated pip install on every
-  # PR; publish.yml builds both platforms at release. If that trade stops
-  # looking right, add `docker/setup-qemu-action` and a matrix.
+  # amd64 only. The one arch-sensitive step is the supercronic stage's
+  # GOARCH=$TARGETARCH cross-compile, and covering arm64 here would mean QEMU
+  # plus an emulated pip install on every PR; publish.yml builds both
+  # platforms at release. If that trade stops looking right, add
+  # `docker/setup-qemu-action` and a matrix.
   #
   # The build also proves app/requirements.lock: it installs with
   # --require-hashes, so a pin without a matching amd64 wheel hash fails here.
