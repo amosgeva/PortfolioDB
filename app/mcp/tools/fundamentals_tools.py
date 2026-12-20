@@ -62,9 +62,12 @@ def register(mcp: FastMCP) -> None:
         """Upcoming earnings and ex-dividend dates, soonest first.
 
         Vendor (yfinance) estimates read from a table the collector refreshes
-        daily; an unconfirmed earnings report has a date_end. Works for ETFs
-        and for symbols with no Financial Datasets data. Check ``fetched_at``
-        before relying on a date.
+        daily; an unconfirmed earnings report has a date_end, and window_open
+        once that window has started (the report may come any day up to
+        date_end). Needs no Financial Datasets data. Funds have no earnings
+        calendar at Yahoo, so an ETF normally returns nothing. An event marked
+        ``stale`` has not been confirmed for ``stale_after_days``; check
+        ``fetched_at`` before relying on a date.
 
         Args:
             symbols: subset or None = held + watchlist universe.

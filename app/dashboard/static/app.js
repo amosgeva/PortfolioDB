@@ -2292,6 +2292,9 @@
     if (n <= 0) return "today";
     return n === 1 ? "tomorrow" : "in " + n + " days";
   }
+  function whenLabel(e) {
+    return e && e.open ? "window open" : inDays(e ? e.days : NaN);
+  }
   function allEvents() {
     return Array.isArray(app.D.events) ? app.D.events : [];
   }
@@ -2385,7 +2388,7 @@
     }
     const ev = eventsFor(sym);
     if (ev.earnings || ev.exdiv) {
-      parts.push(html`<div class="drawer__sect">Upcoming</div><ul class="drawer__ev">${ev.earnings ? html`<li><span class="tag ${ev.earnings.soon ? "tag--warn" : "tag--neu"}">EARNINGS</span><span class="num">${earningsLabel(ev.earnings)}</span><span class="n">${inDays(ev.earnings.days)}</span></li>` : ""}${ev.exdiv ? html`<li><span class="tag tag--neu">EX-DIV</span><span class="num">${dayLabel(ev.exdiv.date)}</span><span class="n">${inDays(ev.exdiv.days)}</span></li>` : ""}</ul>`);
+      parts.push(html`<div class="drawer__sect">Upcoming</div><ul class="drawer__ev">${ev.earnings ? html`<li><span class="tag ${ev.earnings.soon ? "tag--warn" : "tag--neu"}">EARNINGS</span><span class="num">${earningsLabel(ev.earnings)}</span><span class="n">${whenLabel(ev.earnings)}${ev.earnings.stale ? " · not refreshed lately" : ""}</span></li>` : ""}${ev.exdiv ? html`<li><span class="tag tag--neu">EX-DIV</span><span class="num">${dayLabel(ev.exdiv.date)}</span><span class="n">${whenLabel(ev.exdiv)}${ev.exdiv.stale ? " · not refreshed lately" : ""}</span></li>` : ""}</ul>`);
     }
     const chart = chartHTML(sym);
     if (chart) parts.push(html`<div class="drawer__sect">Price · 3M <span class="n">your trades marked</span></div>${chart}`);
@@ -3193,7 +3196,7 @@
     const earn = e.kind === "earnings";
     const tagCls = earn && e.soon ? "tag--warn" : "tag--neu";
     const when2 = earn ? earningsLabel(e) : dayLabel(e.date);
-    const inner = html`<span class="tag ${tagCls}">${earn ? "EARNINGS" : "EX-DIV"}</span><span class="ulist__sym">${e.sym}</span>${e.held ? "" : html`<span class="ulist__watch">watching</span>`}<span class="ulist__when"><span class="num">${when2}</span> · ${inDays(e.days)}</span>`;
+    const inner = html`<span class="tag ${tagCls}">${earn ? "EARNINGS" : "EX-DIV"}</span><span class="ulist__sym">${e.sym}</span>${e.held ? "" : html`<span class="ulist__watch">watching</span>`}${e.stale ? html`<span class="ulist__watch" data-stale>not refreshed lately</span>` : ""}<span class="ulist__when"><span class="num">${when2}</span> · ${whenLabel(e)}</span>`;
     return html`<li class="ulist__row" data-sym="${e.sym}" data-soon="${earn && e.soon ? "1" : "0"}">${symOpenBtn(e.sym, inner)}</li>`;
   }
   function renderUpcoming() {
@@ -3214,7 +3217,12 @@
       setHTML(host, html`${banner}<ul class="ulist">${shown.map(row)}</ul>${more}`);
     }
     const t = Date.parse(String(app.D.eventsFetchedAt || ""));
-    setText($("#upcoming-note"), Number.isNaN(t) ? "Dates come from Yahoo Finance through the collector, which fetches them once a day. None have been fetched yet." : "Dates come from Yahoo Finance through the collector, which fetches them once a day. Last fetched " + fmtDate(t, "dayTime") + ". Confirm with the company before acting on one.");
+    const staleSyms = [];
+    events.forEach((e) => {
+      if (e.stale && staleSyms.indexOf(e.sym) < 0) staleSyms.push(e.sym);
+    });
+    const staleNote = staleSyms.length ? " Yahoo has not confirmed the dates for " + staleSyms.join(", ") + " in the last few days; they may have moved." : "";
+    setText($("#upcoming-note"), Number.isNaN(t) ? "Dates come from Yahoo Finance through the collector, which fetches them once a day. None have been fetched yet." : "Dates come from Yahoo Finance through the collector, which fetches them once a day. Last fetched " + fmtDate(t, "dayTime") + "." + staleNote + " Confirm with the company before acting on one.");
   }
 
   // app/dashboard/static/src/views/alerts.js
@@ -3418,8 +3426,8 @@
   function upcomingCard(sym) {
     const ev = eventsFor(sym);
     if (!ev.earnings && !ev.exdiv) return null;
-    const earn = ev.earnings ? html`${statBox("Next earnings", html`${earningsLabel(ev.earnings)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${inDays(ev.earnings.days)}</span>${ev.earnings.soon ? html` <span class="tag tag--warn">WITHIN 7 DAYS</span>` : ""}`)}` : statBox("Next earnings", "not scheduled");
-    const exd = ev.exdiv ? statBox("Next ex-dividend", html`${dayLabel(ev.exdiv.date)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${inDays(ev.exdiv.days)}</span>`) : "";
+    const earn = ev.earnings ? html`${statBox("Next earnings", html`${earningsLabel(ev.earnings)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${whenLabel(ev.earnings)}${ev.earnings.stale ? " · not refreshed lately" : ""}</span>${ev.earnings.soon ? html` <span class="tag tag--warn">WITHIN 7 DAYS</span>` : ""}`)}` : statBox("Next earnings", "not scheduled");
+    const exd = ev.exdiv ? statBox("Next ex-dividend", html`${dayLabel(ev.exdiv.date)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${whenLabel(ev.exdiv)}${ev.exdiv.stale ? " · not refreshed lately" : ""}</span>`) : "";
     return html`<section class="card" style="margin-top:20px" data-upcoming-card><div class="card__bd" style="display:flex;gap:32px;flex-wrap:wrap">${earn}${exd}</div></section>`;
   }
   function renderFundamentals() {

@@ -13,7 +13,7 @@ import { kpiEvidence } from './evidence.js';
 import { spanMs, lotMarkers } from '../views/price-chart.js';
 import { item } from '../core/dict.js';
 import { researchLinks, isFund } from '../core/research.js';
-import { eventsFor, dayLabel, inDays, earningsLabel } from '../core/events.js';
+import { eventsFor, dayLabel, whenLabel, earningsLabel } from '../core/events.js';
 
 let el, scrim, hd, bd, foot, prevFocus = null;
 const hooks = { switchView: () => {}, openFundamentalsFor: () => {}, isPaletteOpen: () => false };
@@ -80,7 +80,7 @@ export function openDrawer(sym) {
   }
   const ev = eventsFor(sym);
   if (ev.earnings || ev.exdiv) {
-    parts.push(html`<div class="drawer__sect">Upcoming</div><ul class="drawer__ev">${ev.earnings ? html`<li><span class="tag ${ev.earnings.soon ? 'tag--warn' : 'tag--neu'}">EARNINGS</span><span class="num">${earningsLabel(ev.earnings)}</span><span class="n">${inDays(ev.earnings.days)}</span></li>` : ''}${ev.exdiv ? html`<li><span class="tag tag--neu">EX-DIV</span><span class="num">${dayLabel(ev.exdiv.date)}</span><span class="n">${inDays(ev.exdiv.days)}</span></li>` : ''}</ul>`);
+    parts.push(html`<div class="drawer__sect">Upcoming</div><ul class="drawer__ev">${ev.earnings ? html`<li><span class="tag ${ev.earnings.soon ? 'tag--warn' : 'tag--neu'}">EARNINGS</span><span class="num">${earningsLabel(ev.earnings)}</span><span class="n">${whenLabel(ev.earnings)}${ev.earnings.stale ? ' · not refreshed lately' : ''}</span></li>` : ''}${ev.exdiv ? html`<li><span class="tag tag--neu">EX-DIV</span><span class="num">${dayLabel(ev.exdiv.date)}</span><span class="n">${whenLabel(ev.exdiv)}${ev.exdiv.stale ? ' · not refreshed lately' : ''}</span></li>` : ''}</ul>`);
   }
   const chart = chartHTML(sym);
   if (chart) parts.push(html`<div class="drawer__sect">Price · 3M <span class="n">your trades marked</span></div>${chart}`);

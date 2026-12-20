@@ -7,7 +7,7 @@ import { html, setHTML, safeUrl } from '../core/html.js';
 import { app } from '../core/state.js';
 import * as F from '../core/format.js';
 import { item } from '../core/dict.js';
-import { eventsFor, dayLabel, inDays, earningsLabel } from '../core/events.js';
+import { eventsFor, dayLabel, whenLabel, earningsLabel } from '../core/events.js';
 
 function fpct(x, d) { return x == null ? '—' : F.num(Number(x) * 100, d == null ? 1 : d) + '%'; }
 function fratio(x, d) { return x == null ? '—' : F.num(Number(x), d == null ? 2 : d); }
@@ -45,16 +45,17 @@ function card(title, body, extra) {
 function emptyRow(cols, text) { return html`<tr><td colspan="${cols}"><div class="empty">${text}</div></td></tr>`; }
 
 // The next earnings report and ex-dividend date for a held or watched symbol,
-// from the collector's cache. Shown for funds and for symbols with no
-// Financial Datasets data too: it does not depend on that enrichment.
+// from the collector's cache. It does not depend on the Financial Datasets
+// enrichment, so a symbol with no fundamentals on file still shows it. Funds
+// have no earnings calendar at Yahoo, so an ETF normally has no card.
 function upcomingCard(sym) {
   const ev = eventsFor(sym);
   if (!ev.earnings && !ev.exdiv) return null;
   const earn = ev.earnings
-    ? html`${statBox('Next earnings', html`${earningsLabel(ev.earnings)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${inDays(ev.earnings.days)}</span>${ev.earnings.soon ? html` <span class="tag tag--warn">WITHIN 7 DAYS</span>` : ''}`)}`
+    ? html`${statBox('Next earnings', html`${earningsLabel(ev.earnings)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${whenLabel(ev.earnings)}${ev.earnings.stale ? ' · not refreshed lately' : ''}</span>${ev.earnings.soon ? html` <span class="tag tag--warn">WITHIN 7 DAYS</span>` : ''}`)}`
     : statBox('Next earnings', 'not scheduled');
   const exd = ev.exdiv
-    ? statBox('Next ex-dividend', html`${dayLabel(ev.exdiv.date)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${inDays(ev.exdiv.days)}</span>`)
+    ? statBox('Next ex-dividend', html`${dayLabel(ev.exdiv.date)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${whenLabel(ev.exdiv)}${ev.exdiv.stale ? ' · not refreshed lately' : ''}</span>`)
     : '';
   return html`<section class="card" style="margin-top:20px" data-upcoming-card><div class="card__bd" style="display:flex;gap:32px;flex-wrap:wrap">${earn}${exd}</div></section>`;
 }

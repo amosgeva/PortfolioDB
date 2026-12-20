@@ -135,6 +135,8 @@ def test_get_health_tool_still_returns_the_diagnostic(env_token, fake_db, monkey
                 [(43, ts, ts, "partial", 35, 33, 2, _POISON)],
             ),
             *[(["max", "count"], [(ts, 5)]) for _ in range(8)],
+            # upcoming_events_freshness: 7 rows, 2 not confirmed lately
+            (["max", "count", "stale"], [(ts, 7, 2)]),
         ],
     )
     mcp = FastMCP("t")
@@ -199,6 +201,8 @@ def test_server_health_db_reachable_no_snapshot(monkeypatch, fake_db):
             ),
             # 8 fd_freshness queries — each returns one row (max_ts, count)
             *[(["max", "count"], [(None, 0)]) for _ in range(8)],
+            # upcoming_events_freshness: an empty cache
+            (["max", "count", "stale"], [(None, 0, 0)]),
         ],
     )
     monkeypatch.setattr(health_service, "ping_db_detail", lambda: (True, None))
@@ -215,6 +219,8 @@ def test_server_health_db_reachable_no_snapshot(monkeypatch, fake_db):
     }
     for tbl, payload in out["fd_freshness"].items():
         assert payload == {"latest_fetched_at": None, "row_count": 0}
+    assert out["upcoming_events"] == {
+        "latest_fetched_at": None, "row_count": 0, "stale_rows": 0, "stale_after_days": 3}
 
 
 def test_server_health_with_snapshot_row(monkeypatch, fake_db):
@@ -227,6 +233,8 @@ def test_server_health_with_snapshot_row(monkeypatch, fake_db):
                 [(42, ts, ts, "ok", 19, 19, 0, None)],
             ),
             *[(["max", "count"], [(ts, 5)]) for _ in range(8)],
+            # upcoming_events_freshness: 7 rows, 2 not confirmed lately
+            (["max", "count", "stale"], [(ts, 7, 2)]),
         ],
     )
     monkeypatch.setattr(health_service, "ping_db_detail", lambda: (True, None))
@@ -253,6 +261,8 @@ def test_get_health_tool_returns_health_payload(env_token, fake_db, monkeypatch)
                 [],
             ),
             *[(["max", "count"], [(None, 0)]) for _ in range(8)],
+            # upcoming_events_freshness: an empty cache
+            (["max", "count", "stale"], [(None, 0, 0)]),
         ],
     )
 
@@ -266,3 +276,29 @@ def test_get_health_tool_returns_health_payload(env_token, fake_db, monkeypatch)
     assert sc["ok"] is True
     assert sc["db"] == {"reachable": True}
     assert "fd_freshness" in sc
+
+
+def test_upcoming_events_freshness_reports_a_missing_table_in_words(monkeypatch):
+    """Migration 008 not applied, or the role not re-granted: get_health says
+    so in its own words instead of failing or echoing the driver."""
+    from contextlib import contextmanager
+
+    class _Conn:
+        rolled_back = False
+
+        def cursor(self):
+            raise RuntimeError('relation "upcoming_events" does not exist')
+
+        def rollback(self):
+            self.rolled_back = True
+
+    conn = _Conn()
+
+    @contextmanager
+    def fake_get_conn():
+        yield conn
+
+    monkeypatch.setattr(health_service, "get_conn", fake_get_conn)
+    out = health_service.upcoming_events_freshness()
+    assert set(out) == {"error"} and out["error"]
+    assert conn.rolled_back

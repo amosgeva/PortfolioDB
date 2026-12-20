@@ -96,7 +96,7 @@ def build_server() -> FastMCP:
             "get_drawdown_stats. For fundamentals (non-ETF symbols): "
             "get_company_facts, get_financial_metrics, "
             "get_earnings_history, get_upcoming_events (next earnings and "
-            "ex-dividend dates, also for ETFs), get_filings, get_insider_trades, "
+            "ex-dividend dates from yfinance; funds rarely have any), get_filings, get_insider_trades, "
             "get_top_holders, get_news. get_health surfaces snapshot + FD "
             "freshness; get_data_quality is the per-symbol version and is "
             "worth reading before you trust any total — it names which "

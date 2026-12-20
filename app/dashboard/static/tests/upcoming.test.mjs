@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mount, click } from './harness.mjs';
 import { demo } from './fixtures.mjs';
 import { researchLinks, parseTicker, isFund } from '../src/core/research.js';
-import { dayLabel, inDays, earningsLabel } from '../src/core/events.js';
+import { dayLabel, inDays, earningsLabel, whenLabel } from '../src/core/events.js';
 
 const $ = (page, s) => page.document.querySelector(s);
 const $$ = (page, s) => Array.from(page.document.querySelectorAll(s));
@@ -93,6 +93,14 @@ test('dates are read as written, never shifted by a time zone', () => {
   assert.equal(earningsLabel({ date: '2027-01-28', dateEnd: null }), 'Jan 28');
 });
 
+test('a started earnings window reads "window open", never "today"', () => {
+  assert.equal(whenLabel({ days: 0, open: true }), 'window open');
+  assert.equal(whenLabel({ days: 0, open: false }), 'today');
+  assert.equal(whenLabel({ days: 0 }), 'today');
+  assert.equal(whenLabel({ days: 5 }), 'in 5 days');
+  assert.equal(whenLabel(null), '');
+});
+
 // ── the views ───────────────────────────────────────────────────────────
 
 const EVENTS = [
@@ -166,6 +174,32 @@ test('Alerts & News without a soon report shows no banner; without events, an em
   withPage(demo(), (page) => {
     assert.match($(page, '#upcoming-list').textContent, /No upcoming earnings or ex-dividend dates on file/);
     assert.match($(page, '#upcoming-note').textContent, /None have been fetched yet/);
+  });
+});
+
+test('an open window and a stale date say so in every view', () => {
+  const events = [
+    { sym: 'NVDA', kind: 'earnings', date: '2026-12-18', dateEnd: '2026-12-22', days: 0, soon: true, held: true, open: true, stale: false },
+    { sym: 'AAPL', kind: 'exdiv', date: '2026-12-30', dateEnd: null, days: 12, soon: false, held: true, open: false, stale: true },
+  ];
+  withPage(withEvents({ events }), (page) => {
+    click(page.window, $(page, '.nav a[data-view="alerts"]'));
+    const rows = $$(page, '#upcoming-list .ulist__row');
+    assert.ok(rows[0].textContent.includes('window open') && !rows[0].textContent.includes('today'));
+    assert.equal(rows[0].querySelector('[data-stale]'), null);
+    assert.ok(rows[1].querySelector('[data-stale]'), 'the stale row is marked');
+    assert.match($(page, '#upcoming-note').textContent, /not confirmed the dates for AAPL/);
+    const open = (sym) => {
+      click(page.window, $$(page, '[data-sym]').find((e) => e.getAttribute('data-sym') === sym));
+      return $(page, '[data-drawer-bd] .drawer__ev').textContent;
+    };
+    assert.ok(open('NVDA').includes('window open'));
+    assert.ok(open('AAPL').includes('not refreshed lately'));
+  });
+  withPage(withEvents(), (page) => {
+    click(page.window, $(page, '.nav a[data-view="alerts"]'));
+    assert.equal($$(page, '#upcoming-list [data-stale]').length, 0);
+    assert.doesNotMatch($(page, '#upcoming-note').textContent, /not confirmed/);
   });
 });
 

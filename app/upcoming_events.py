@@ -23,6 +23,19 @@ answers "nothing scheduled" and "Yahoo is throttling" with the same `{}`, so it
 only ever creates a missing row; it never blanks one that has dates. A past date
 ages out on its own, because readers show only dates from today on.
 
+A calendar that does carry a date replaces all three columns, a date it omits
+included. The calendar is one vendor response, so a key missing from a
+non-empty answer means Yahoo no longer lists that date, not that part of the
+answer was lost; keeping the old value would pin a date the vendor withdrew.
+
+**A date that stopped being refreshed says so.** A row the vendor has not
+confirmed for `STALE_AFTER_DAYS` days (failed lookups, or empty answers that
+left it alone) is marked `stale` in the calendar readers build, because an old
+date shown as current is worse than one shown as old.
+
+Funds have no earnings and Yahoo serves no calendar for them (a 404 that
+yfinance turns into `{}`), so in practice an ETF has no row with dates.
+
 Nothing here feeds a position, cost basis or P&L figure.
 
 Exit status: 0 when at least one symbol was refreshed (or none needed it), 1
@@ -41,7 +54,7 @@ import math
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import psycopg2.errors
 
@@ -52,6 +65,10 @@ log = logging.getLogger(__name__)
 
 # Earnings inside this many days (today included) are flagged on the dashboard.
 EARNINGS_SOON_DAYS = 7
+
+# A row last confirmed by the vendor more than this many days ago is `stale`.
+# The job is daily, so three days is two missed runs and a margin.
+STALE_AFTER_DAYS = 3
 
 # Dates outside this range are not dates Yahoo meant (epoch 0, a placeholder).
 _MIN_YEAR, _MAX_YEAR = 2000, 2100
@@ -257,21 +274,38 @@ def fetch_rows(conn, symbols: Iterable[str] | None = None) -> list[dict]:
 # ─────────────────────────── the calendar, as readers want it ───────────────────────────
 
 
+def _is_stale(fetched_at, now: datetime) -> bool:
+    """Whether a row was last confirmed more than STALE_AFTER_DAYS ago. A row
+    with no timestamp makes no claim either way."""
+    if not isinstance(fetched_at, datetime):
+        return False
+    if fetched_at.tzinfo is None:
+        fetched_at = fetched_at.replace(tzinfo=timezone.utc)
+    return now - fetched_at > timedelta(days=STALE_AFTER_DAYS)
+
+
 def build_calendar(rows: Iterable[Mapping], today: date, *, held: Iterable[str] = (),
-                   soon_days: int = EARNINGS_SOON_DAYS, days_ahead: int | None = None) -> list[dict]:
+                   soon_days: int = EARNINGS_SOON_DAYS, days_ahead: int | None = None,
+                   now: datetime | None = None) -> list[dict]:
     """Stored rows as a flat, dated event list, soonest first.
 
     One entry per upcoming earnings report or ex-dividend date. A date before
     `today` is dropped. An earnings *window* (Yahoo's estimate before the
     company confirms) is kept while its end is still ahead, with `date` clamped
-    to today once its start has passed. `soon` is set on earnings only: the
-    report is `soon_days` or fewer days away, today included, which is the flag
-    the Alerts & News view shows. `days` is whole calendar days from `today`.
+    to today once its start has passed; such an entry has `open` set, because
+    "the report could be any day until `dateEnd`" is not "the report is today".
+    `soon` is set on earnings only: the report is `soon_days` or fewer days
+    away, today included, which is the flag the Alerts & News view shows.
+    `days` is whole calendar days from `today`. `stale` marks a row the vendor
+    last confirmed more than `STALE_AFTER_DAYS` ago, judged against `now`
+    (default: the current time).
     """
     held_set = set(held)
+    now = now or datetime.now(timezone.utc)
     out: list[dict] = []
     for r in rows:
         sym = r["symbol"]
+        stale = _is_stale(r.get("fetched_at"), now)
         start, end = r.get("earnings_date"), r.get("earnings_date_end")
         if start is not None and max(start, end or start) >= today:
             when = max(start, today)
@@ -280,12 +314,14 @@ def build_calendar(rows: Iterable[Mapping], today: date, *, held: Iterable[str] 
                 "sym": sym, "kind": "earnings", "date": when.isoformat(),
                 "dateEnd": end.isoformat() if end and end > when else None,
                 "days": days, "soon": days <= soon_days, "held": sym in held_set,
+                "open": start < today, "stale": stale,
             })
         ex = r.get("ex_dividend_date")
         if ex is not None and ex >= today:
             out.append({
                 "sym": sym, "kind": "exdiv", "date": ex.isoformat(), "dateEnd": None,
                 "days": (ex - today).days, "soon": False, "held": sym in held_set,
+                "open": False, "stale": stale,
             })
     if days_ahead is not None:
         out = [e for e in out if e["days"] <= days_ahead]
@@ -302,6 +338,15 @@ def _try_lock(conn) -> bool:
         got = bool(cur.fetchone()[0])
     conn.commit()
     return got
+
+
+def _session_limits(conn) -> None:
+    """Bound every statement, as the price collector does, so a stuck lock or
+    query cannot outlive the run."""
+    with conn.cursor() as cur:
+        cur.execute("SET statement_timeout = '60s'")
+        cur.execute("SET lock_timeout = '10s'")
+    conn.commit()
 
 
 def _parse_args(argv=None):
@@ -322,6 +367,7 @@ def main(argv=None) -> int:
 
     conn = connect(load_config())
     try:
+        _session_limits(conn)
         if not _try_lock(conn):
             log.warning("Another upcoming-events run is in progress — not starting a second one.")
             return 0
@@ -334,6 +380,7 @@ def main(argv=None) -> int:
         for missing in sorted(set(symbols) - known):
             log.warning("%s is not a registered instrument — skipped.", missing)
         symbols = [s for s in symbols if s in known]
+        conn.commit()  # no transaction held open across the vendor calls
         try:
             counts = refresh(conn, symbols, deadline=time.monotonic() + RUN_DEADLINE_S)
         except psycopg2.errors.UndefinedTable:

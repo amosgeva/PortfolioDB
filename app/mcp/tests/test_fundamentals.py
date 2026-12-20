@@ -119,6 +119,10 @@ def test_upcoming_events_reads_the_cache_for_held_and_watched_symbols(env_token,
     assert out["earnings_soon_days"] == 7
     assert out["fetched_at"] == "2026-12-18T05:30:00+00:00"
     assert out["days_ahead"] == 90 and out["events"][0]["date_end"] is None
+    assert out["stale_after_days"] == 3
+    assert nvda["window_open"] is False
+    assert nvda["fetched_at"] == "2026-12-18T05:30:00+00:00"
+    assert isinstance(nvda["stale"], bool)
 
 
 def test_upcoming_events_days_ahead_and_symbol_filter(env_token, fake_db):

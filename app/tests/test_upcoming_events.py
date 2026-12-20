@@ -226,6 +226,85 @@ def test_a_window_still_running_is_kept_and_counts_as_today():
     (ev,) = build_calendar([_row("NVDA", earnings=date(2026, 12, 16), end=date(2026, 12, 20))], TODAY, held=["NVDA"])
     assert ev["date"] == "2026-12-18" and ev["days"] == 0 and ev["soon"] is True
     assert ev["dateEnd"] == "2026-12-20"
+    assert ev["open"] is True, "a window that has started is open, which is not 'reports today'"
+
+
+def test_only_a_window_that_has_started_is_open():
+    rows = [_row("A", earnings=TODAY), _row("B", earnings=date(2026, 12, 24), end=date(2027, 1, 5)),
+            _row("C", earnings=TODAY, end=date(2026, 12, 22)), _row("D", exdiv=TODAY)]
+    assert [e["open"] for e in build_calendar(rows, TODAY)] == [False, False, False, False]
+
+
+NOW = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("fetched,stale", [
+    (NOW, False),
+    (datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc), False),   # exactly three days
+    (datetime(2026, 12, 15, 11, 59, tzinfo=timezone.utc), True),
+    (datetime(2026, 11, 1, tzinfo=timezone.utc), True),
+    (datetime(2026, 11, 1), True),                                   # naive is read as UTC
+    (None, False),                                                   # no timestamp, no claim
+])
+def test_a_row_the_vendor_has_not_confirmed_lately_is_stale(fetched, stale):
+    row = {"symbol": "AAPL", "earnings_date": date(2027, 1, 28), "earnings_date_end": None,
+           "ex_dividend_date": date(2026, 12, 30), "fetched_at": fetched}
+    events = build_calendar([row], TODAY, now=NOW)
+    assert [e["stale"] for e in events] == [stale, stale], "both of a row's events share its age"
+
+
+def test_staleness_defaults_to_the_current_time():
+    row = {"symbol": "AAPL", "earnings_date": date(2100, 1, 1), "earnings_date_end": None,
+           "ex_dividend_date": None, "fetched_at": datetime(2020, 1, 1, tzinfo=timezone.utc)}
+    assert build_calendar([row], TODAY)[0]["stale"] is True
+
+
+def test_main_holds_no_transaction_open_across_the_vendor_calls(monkeypatch):
+    """The run commits after its last read, so a slow or failing vendor never
+    leaves the session idle in a transaction, and it bounds its statements."""
+    log = []
+
+    class _Cur:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, params=None):
+            log.append(" ".join(sql.split()))
+
+        def fetchone(self):
+            return (True,)
+
+        def fetchall(self):
+            return [{"symbol": "AAPL"}]
+
+    class _MainConn:
+        def cursor(self, *a, **k):
+            return _Cur()
+
+        def commit(self):
+            log.append("COMMIT")
+
+        def rollback(self):
+            log.append("ROLLBACK")
+
+        def close(self):
+            log.append("CLOSE")
+
+    monkeypatch.setattr(ue, "load_config", lambda: None)
+    monkeypatch.setattr(ue, "connect", lambda cfg: _MainConn())
+
+    def refresh(conn, symbols, **kw):
+        log.append("REFRESH")
+        return {"ok": 1, "failed": 0, "skipped": 0}
+
+    monkeypatch.setattr(ue, "refresh", refresh)
+    assert ue.main(["--symbol", "AAPL"]) == 0
+    assert "SET statement_timeout = '60s'" in log and "SET lock_timeout = '10s'" in log
+    at = log.index("REFRESH")
+    assert log[at - 1] == "COMMIT", "the instruments lookup is committed before any vendor call"
 
 
 def test_a_window_that_has_closed_is_dropped():

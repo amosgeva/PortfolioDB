@@ -96,6 +96,7 @@ make sell-lot ARGS="--symbol NVDA --account IBKR --trade-date 2026-03-01 --qty 1
 make set-cash ARGS="--cash 1000 --account IBKR --note 'manual update'"
 make watchlist ARGS="NVDA AMD"
 make snapshot    # collect prices now, ignoring the market window
+make events      # refresh upcoming earnings and ex-dividend dates now
 make brief       # advisor brief now
 ```
 
@@ -172,6 +173,7 @@ Around the ledger:
 - `price_alerts` — written from Manage → Alerts.
 - `lot_deletions` — the audit row for each lot deleted on the Manage page.
 - `snapshot_runs` — the collector's run log, which price freshness is judged against.
+- `upcoming_events` — the next earnings and ex-dividend date per held or watched symbol, cached from yfinance by `upcoming_events.py`.
 - `advisor_briefs` and `chat_log` — the Advisor's history.
 - `schema_migrations` — which migrations `apply_schema.py` has applied.
 - `fd_*` — the optional Financial Datasets tables, in `sql/schema_fd.sql`.
@@ -280,6 +282,16 @@ The `scheduler` service (supercronic, `docker/crontab`) is what invokes it on a 
 That service receives an env allowlist instead of `.env`, so it holds no API key.
 Keyed jobs (the brief, the Financial Datasets enrichment) go in `docker/crontab-llm`. The `scheduler-llm` service runs them with `.env`.
 When the collector starts reading a new setting, add it to the service's `environment:` in `docker-compose.yml`. Add it to `COLLECTOR_ALLOWLIST` in `tools/tests/test_compose_overrides.py` too.
+
+### Upcoming events (`app/upcoming_events.py`)
+A separate daily job in `docker/crontab` caches each held or watched symbol's next earnings and ex-dividend date from yfinance `Ticker.calendar` in `upcoming_events`.
+It is its own process with its own advisory lock, so a slow calendar lookup cannot delay a price refresh, and it records nothing in `snapshot_runs`.
+The dashboard and the MCP server (`get_upcoming_events`) read the table and make no vendor call on a render.
+The table is a cache, replaced in place, and no position, cost-basis or P&L figure reads it.
+A failed lookup or an empty calendar leaves stored dates alone. **Exception:** a calendar that carries any date replaces all three columns, because a date missing from a non-empty answer is one Yahoo withdrew.
+Readers build the event list with `upcoming_events.build_calendar`, which drops past dates and marks a row `stale` when the vendor has not confirmed it for `STALE_AFTER_DAYS`.
+Funds have no calendar at Yahoo, so an ETF normally has no dates.
+A host that does not run the `scheduler` service needs its own daily run of the script (`make events` runs it once).
 
 ### Image stages
 `app/Dockerfile` has three stages: `base`, then `dev` (keeps pip), then `runtime` (pip removed).

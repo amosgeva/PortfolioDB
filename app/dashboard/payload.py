@@ -1104,8 +1104,9 @@ def build_payload_data(conn, fundamentals_loader) -> dict:
         "markets": markets,
         "news": news,
         # Upcoming earnings and ex-dividend dates (cache table, migration 008),
-        # soonest first; `soon` flags earnings within 7 days. The front end
-        # tolerates their absence.
+        # soonest first; `soon` flags earnings within 7 days, `open` an
+        # unconfirmed earnings window that has started, `stale` a date the
+        # vendor has not confirmed lately. The front end tolerates their absence.
         "events": events,
         "eventsFetchedAt": events_fetched_at,
         # Funds among the displayed symbols: the research links point an ETF

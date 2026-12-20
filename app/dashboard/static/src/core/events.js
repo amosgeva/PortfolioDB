@@ -24,6 +24,12 @@ export function inDays(n) {
   return n === 1 ? 'tomorrow' : 'in ' + n + ' days';
 }
 
+/** How far off an event is. An earnings window that has already started is
+ *  "window open", not "today": the report may come any day up to its end. */
+export function whenLabel(e) {
+  return e && e.open ? 'window open' : inDays(e ? e.days : NaN);
+}
+
 /** Every event in the payload, or [] when the server sent none. */
 export function allEvents() {
   return Array.isArray(app.D.events) ? app.D.events : [];

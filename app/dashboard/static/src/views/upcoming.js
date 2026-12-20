@@ -8,7 +8,7 @@ import { $, setText } from '../core/dom.js';
 import { html, setHTML } from '../core/html.js';
 import { app } from '../core/state.js';
 import * as F from '../core/format.js';
-import { allEvents, dayLabel, inDays, earningsLabel } from '../core/events.js';
+import { allEvents, dayLabel, whenLabel, earningsLabel } from '../core/events.js';
 import { symOpenBtn } from '../ui/symbols.js';
 
 const MAX_ROWS = 12;
@@ -17,7 +17,7 @@ function row(e) {
   const earn = e.kind === 'earnings';
   const tagCls = earn && e.soon ? 'tag--warn' : 'tag--neu';
   const when = earn ? earningsLabel(e) : dayLabel(e.date);
-  const inner = html`<span class="tag ${tagCls}">${earn ? 'EARNINGS' : 'EX-DIV'}</span><span class="ulist__sym">${e.sym}</span>${e.held ? '' : html`<span class="ulist__watch">watching</span>`}<span class="ulist__when"><span class="num">${when}</span> · ${inDays(e.days)}</span>`;
+  const inner = html`<span class="tag ${tagCls}">${earn ? 'EARNINGS' : 'EX-DIV'}</span><span class="ulist__sym">${e.sym}</span>${e.held ? '' : html`<span class="ulist__watch">watching</span>`}${e.stale ? html`<span class="ulist__watch" data-stale>not refreshed lately</span>` : ''}<span class="ulist__when"><span class="num">${when}</span> · ${whenLabel(e)}</span>`;
   return html`<li class="ulist__row" data-sym="${e.sym}" data-soon="${earn && e.soon ? '1' : '0'}">${symOpenBtn(e.sym, inner)}</li>`;
 }
 
@@ -39,7 +39,12 @@ export function renderUpcoming() {
     setHTML(host, html`${banner}<ul class="ulist">${shown.map(row)}</ul>${more}`);
   }
   const t = Date.parse(String(app.D.eventsFetchedAt || ''));
+  const staleSyms = [];
+  events.forEach((e) => { if (e.stale && staleSyms.indexOf(e.sym) < 0) staleSyms.push(e.sym); });
+  const staleNote = staleSyms.length
+    ? ' Yahoo has not confirmed the dates for ' + staleSyms.join(', ') + ' in the last few days; they may have moved.'
+    : '';
   setText($('#upcoming-note'), Number.isNaN(t)
     ? 'Dates come from Yahoo Finance through the collector, which fetches them once a day. None have been fetched yet.'
-    : 'Dates come from Yahoo Finance through the collector, which fetches them once a day. Last fetched ' + F.fmtDate(t, 'dayTime') + '. Confirm with the company before acting on one.');
+    : 'Dates come from Yahoo Finance through the collector, which fetches them once a day. Last fetched ' + F.fmtDate(t, 'dayTime') + '.' + staleNote + ' Confirm with the company before acting on one.');
 }

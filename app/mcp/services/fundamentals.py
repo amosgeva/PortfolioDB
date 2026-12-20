@@ -144,6 +144,11 @@ def upcoming_events(symbols: list[str] | None = None, days_ahead: int = 90) -> d
     yfinance; nothing here calls Yahoo. ``symbols=None`` is the held +
     watchlist universe. The dates are the vendor's estimates, not company
     announcements, and an unconfirmed earnings date carries ``date_end``.
+    ``window_open`` marks such a window once it has started: the report may
+    come any day up to ``date_end``, and ``date`` is then today, not a
+    scheduled day. ``stale`` marks a date the vendor has not confirmed for
+    ``stale_after_days``. Funds have no earnings calendar at Yahoo, so an ETF
+    normally has no events here.
     """
     common.check_limit("days_ahead", days_ahead, MAX_DAYS_AHEAD)
     syms = common.check_symbols(symbols, MAX_NEWS_SYMBOLS)
@@ -171,10 +176,12 @@ def upcoming_events(symbols: list[str] | None = None, days_ahead: int = 90) -> d
     held = [sym for sym, is_held in tracked.items() if is_held]
     found = upcoming_events_module.build_calendar(rows, today, held=held, days_ahead=days_ahead)
     stamps = [r["fetched_at"] for r in rows if r.get("fetched_at") is not None]
+    fetched = {r["symbol"]: r.get("fetched_at") for r in rows}
     return {
         "as_of": today.isoformat(),
         "days_ahead": days_ahead,
         "earnings_soon_days": upcoming_events_module.EARNINGS_SOON_DAYS,
+        "stale_after_days": upcoming_events_module.STALE_AFTER_DAYS,
         "fetched_at": max(stamps).isoformat() if stamps else None,
         "source": "yfinance Ticker.calendar, cached daily by the collector (vendor estimates)",
         "events": [
@@ -185,7 +192,10 @@ def upcoming_events(symbols: list[str] | None = None, days_ahead: int = 90) -> d
                 "date_end": e["dateEnd"],
                 "days_until": e["days"],
                 "earnings_within_soon_days": e["soon"],
+                "window_open": e["open"],
                 "held": e["held"],
+                "fetched_at": fetched[e["sym"]].isoformat() if fetched.get(e["sym"]) else None,
+                "stale": e["stale"],
             }
             for e in found
         ],

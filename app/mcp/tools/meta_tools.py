@@ -277,7 +277,7 @@ _SCHEMA_DICT: dict[str, Any] = {
                 "earnings_date": "DATE, nullable: next earnings date, or the start of the vendor's window.",
                 "earnings_date_end": "DATE, nullable: end of the window when the vendor gives a range.",
                 "ex_dividend_date": "DATE, nullable: next ex-dividend date.",
-                "fetched_at": "TIMESTAMPTZ: when the vendor was last asked.",
+                "fetched_at": "TIMESTAMPTZ: when the vendor last confirmed these dates. An empty answer leaves the row and this stamp alone, so an old stamp means the dates may have moved.",
             },
         },
         "snapshot_runs": {
