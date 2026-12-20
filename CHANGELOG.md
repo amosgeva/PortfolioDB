@@ -16,6 +16,16 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+### Security
+
+- **The six supercronic `.trivyignore` entries are gone.** They covered the Go
+  standard-library advisories (CVE-2026-97044, 97047, 97048, 97049, 97050,
+  97053) in images built from v1.8.0's source, which carried upstream's
+  prebuilt binary. 1.9.0 is built from the source-compiled binary and has
+  replaced `:1`, `latest` has been published from `main` since, and the weekly
+  rebuild now follows the 1.9.0 tag, so no image the scans read still contains
+  that binary. A finding for any of the six fails the scan again.
+
 ## [1.9.0] — 2026-12-20
 
 ### Added
