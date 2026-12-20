@@ -84,7 +84,7 @@ jobs:
     services:
       postgres:
         # The image docker-compose.yml runs (tools/tests/test_ci_workflows.py).
-        image: postgres:16.16@sha256:30551eca978d79ccf49d037bc297b5670baea61a04ceca42ff7fd3100163d3ce
+        image: postgres:16.16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
         env:
           POSTGRES_DB: portfoliodb
           POSTGRES_USER: portfoliouser
