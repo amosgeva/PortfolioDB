@@ -25,6 +25,10 @@ needs a schema step says so under **Upgrading**.
   replaced `:1`, `latest` has been published from `main` since, and the weekly
   rebuild now follows the 1.9.0 tag, so no image the scans read still contains
   that binary. A finding for any of the six fails the scan again.
+- **The `.trivyignore` allowlist is empty.** Its last entry, CVE-2025-47273
+  (the setuptools copy that pip vendors), covered published images that still
+  contained pip. Every image the scans read is now built from the pip-less
+  `runtime` stage, so the entry had nothing left to cover.
 
 ## [1.9.0] — 2026-12-20
 
