@@ -29,6 +29,13 @@ needs a schema step says so under **Upgrading**.
   (the setuptools copy that pip vendors), covered published images that still
   contained pip. Every image the scans read is now built from the pip-less
   `runtime` stage, so the entry had nothing left to cover.
+- **`app/requirements.txt` no longer allows a vulnerable Pillow.** The floors are
+  now `streamlit>=1.67` and `pillow>=13`. The old Streamlit floor admitted
+  releases that cap Pillow below 13, where dozens of advisories (some critical)
+  are open. The lock already had Streamlit 1.67.0 and Pillow 13.0.0, so the image
+  installs the same packages as before. One moderate Pillow advisory,
+  GHSA-rr9w-vmjp-9cg9 (an `ImageMath` crash), has no fixed release yet; nothing
+  under `app/` calls `ImageMath`.
 
 ## [1.9.0] — 2026-12-20
 
