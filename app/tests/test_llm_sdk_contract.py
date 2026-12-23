@@ -18,6 +18,7 @@ import importlib
 import json
 import time
 
+import openai
 import pytest
 
 import llm
@@ -36,7 +37,7 @@ def clean_env(monkeypatch):
     monkeypatch.setattr(llm, "_env_loaded", True)
     for name in (
         "LLM_PROVIDER", "LLM_MODEL", "LLM_BASE_URL", "LLM_API_KEY",
-        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY",
+        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "OPENROUTER_API_KEY",
         "PORTFOLIODB_ADVISOR_MODEL",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -202,8 +203,6 @@ def _chat_stream() -> bytes:
 
 @pytest.fixture
 def openai_server(use_settings, monkeypatch):
-    import openai
-
     def reply(request, http):
         if json.loads(request.content).get("stream"):
             return http.Response(200, content=_chat_stream(),
@@ -235,6 +234,52 @@ class TestOpenAiSdk:
         assert body["messages"] == [{"role": "system", "content": "sys A\n\nsys B"}] + MESSAGES
         assert body["max_completion_tokens"] == 50
         assert "max_tokens" not in body
+
+    def test_xai_request_shape(self, openai_server, monkeypatch):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+
+        assert llm.complete(SYSTEM, MESSAGES, max_tokens=50) == "answer"
+
+        req = rec.requests[-1]
+        assert str(req.url) == "https://api.x.ai/v1/chat/completions"
+        assert req.headers["authorization"] == "Bearer xai-test"
+        body = rec.body
+        assert body["model"] == "gpt-test"
+        assert body["messages"] == [{"role": "system", "content": "sys A\n\nsys B"}] + MESSAGES
+        assert body["max_completion_tokens"] == 50
+        assert "max_tokens" not in body
+
+    def test_xai_stream_yields_only_content_deltas(self, openai_server, monkeypatch):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+        assert list(llm.stream(SYSTEM, MESSAGES, max_tokens=10)) == ["Hel", "lo"]
+        assert rec.body["stream"] is True
+        assert rec.body["max_completion_tokens"] == 10
+
+    @pytest.mark.parametrize("call", [
+        lambda: llm.complete(SYSTEM, MESSAGES),
+        lambda: list(llm.stream(SYSTEM, MESSAGES)),
+    ], ids=["complete", "stream"])
+    @pytest.mark.parametrize("error", [
+        "Incorrect API key provided.",               # xAI: a plain string
+        {"message": "Incorrect API key provided."},  # OpenAI: an object
+    ], ids=["string", "object"])
+    def test_a_refusal_keeps_the_servers_reason(self, openai_server, monkeypatch, call, error):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+        rec._reply = lambda request, http: http.Response(400, json={"code": "invalid-argument", "error": error})
+        with pytest.raises(openai.BadRequestError, match="400.*Incorrect API key provided"):
+            call()
+
+    def test_a_refusal_that_repeats_the_key_is_masked(self, openai_server, monkeypatch):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+        rec._reply = lambda request, http: http.Response(401, json={"error": "Bad key: xai-test"})
+        with pytest.raises(openai.AuthenticationError) as caught:
+            llm.complete(SYSTEM, MESSAGES)
+        assert "Bad key: [API key]" in str(caught.value)
+        assert "xai-test" not in str(caught.value)
 
     def test_compat_server_gets_max_tokens(self, openai_server):
         rec = openai_server("ollama")

@@ -143,7 +143,7 @@ jobs:
   # The defaults an install uses until someone sets LLM_MODEL. Every entry in
   # app/llm.py's DEFAULT_MODEL_REVIEW carries a review-by date, which fails here
   # once it passes — so a provider whose catalogue needs a key (Anthropic,
-  # OpenAI) is still re-checked by a person — and --online checks each ID
+  # OpenAI, xAI) is still re-checked by a person — and --online checks each ID
   # against OpenRouter's public model list (which mirrors those catalogues and
   # carries an expiration_date for withdrawn models) and the Ollama registry.
   # Not on pull requests, like `published`: a vendor's announcement must not

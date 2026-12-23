@@ -21,7 +21,7 @@ password — or anyone who could reach the page before the password existed —
 could type in would let them collect `OPENAI_API_KEY` with one advisor request.
 So it is set where the key is set.
 On top of that, a vendor's named key only ever travels to that vendor:
-pointing `openai` or `openrouter` at another server with `LLM_BASE_URL` sends
+pointing `openai`, `xai` or `openrouter` at another server with `LLM_BASE_URL` sends
 the generic `LLM_API_KEY` instead (and fails with a clear message if there is
 none), so a proxy or a self-hosted server gets a credential meant for it and
 never the vendor's.
@@ -30,14 +30,19 @@ never the vendor's.
 |---|---|---|---|
 | `anthropic` (default) | `claude-sonnet-5` | `LLM_API_KEY` or `ANTHROPIC_API_KEY` | — (native SDK) |
 | `openai` | `gpt-6.1-sol` (was `gpt-5` before 1.8.0; it retires 2026-12-11) | `LLM_API_KEY` or `OPENAI_API_KEY` | default |
+| `xai` | `grok-4.7` | `LLM_API_KEY` or `XAI_API_KEY` | `https://api.x.ai/v1` |
 | `openrouter` | `anthropic/claude-sonnet-5` | `LLM_API_KEY` or `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
 | `ollama` | `llama3.3` | none needed | `http://localhost:11434/v1` |
 | `custom` | (set your own) | `LLM_API_KEY` (if the server wants one) | set your own |
 
 Only two code paths exist (`app/llm.py`): the native `anthropic` SDK, and one
 OpenAI-compatible path that covers everything else — OpenRouter proxies 300+
-models, and the same dialect is spoken by Ollama, LM Studio, Groq, Mistral,
-DeepSeek, etc.
+models, and the same dialect is spoken by xAI, Ollama, LM Studio, Groq,
+Mistral, DeepSeek, etc.
+
+One detail differs by provider: `openai` and `xai` are sent
+`max_completion_tokens` (xAI documents `max_tokens` as deprecated), every other
+OpenAI-compatible provider is sent `max_tokens`.
 
 ## When a default model is retired
 
@@ -54,10 +59,10 @@ everyone who never set one. So the defaults are watched:
 - `tools/check_default_models.py` runs every Monday in the
   [security scan](../.github/workflows/security-scan.yml) (`llm-models` job).
   It fails when a review-by date has passed — on the date alone, because
-  Anthropic's and OpenAI's own model lists need an API key — and, online, when
+  Anthropic's, OpenAI's and xAI's own model lists need an API key — and, online, when
   a public listing no longer has the ID or lists it as expiring within 45 days:
   [OpenRouter's model list](https://openrouter.ai/api/v1/models), which mirrors
-  the Anthropic and OpenAI catalogues and carries an `expiration_date` for
+  the Anthropic, OpenAI and xAI catalogues and carries an `expiration_date` for
   models being withdrawn, and the Ollama registry. A scheduled failure opens
   the same tracking issue as a failed vulnerability scan.
 - `tools/tests/test_default_models.py` keeps the registry in step with the
@@ -70,6 +75,17 @@ When it goes red: check the vendor's page, pick the successor, change
 still listed, not that it suits the daily brief — see below for that.
 
 ## Examples
+
+**xAI (Grok)** — one key from the [xAI console](https://console.x.ai):
+
+```env
+LLM_PROVIDER=xai
+LLM_MODEL=grok-4.7   # optional; this is the default
+XAI_API_KEY=xai-...
+```
+
+`XAI_API_KEY` only ever travels to `https://api.x.ai`. To reach Grok through a
+proxy instead, set `LLM_BASE_URL` and `LLM_API_KEY`.
 
 **OpenRouter** (any hosted model, one key):
 

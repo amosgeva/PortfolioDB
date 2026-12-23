@@ -74,7 +74,7 @@ commands and you have a dashboard on port 8501.
 
 **Advisor** — a brief generated against your ledger and your written philosophy,
 which you paste straight into the page. Works with Anthropic, OpenAI,
-OpenRouter, or a local model through Ollama:
+xAI (Grok), OpenRouter, or a local model through Ollama:
 
 ![Advisor view showing a generated brief](docs/images/advisor.webp)
 
@@ -102,9 +102,9 @@ random-walk prices, not anyone's holdings.</sub>
 - **Upcoming earnings and ex-dividends**: a daily collector job (`app/upcoming_events.py`, yfinance `Ticker.calendar`) caches the next earnings report and ex-dividend date for your holdings and watchlist in `upcoming_events`. Alerts & News lists them with earnings inside the next 7 days flagged, and Fundamentals and the symbol drawer show a symbol's own dates. Funds have no calendar at Yahoo, and an ex-dividend date shows only once the next one is declared. A date Yahoo has not confirmed for three days is marked as not refreshed. Vendor estimates, read from the database: the dashboard never calls Yahoo, and a failed lookup never touches a price refresh or overwrites a date already stored. `make events` refreshes now; the MCP server exposes them as `get_upcoming_events`.
 - **Research links**: the symbol drawer links each holding to StockAnalysis, Earnings Whispers, Dataroma, WhaleWisdom and InsiderBolt. Plain outbound links built in your browser from the ticker, opened only when you click: nothing is fetched or sent beforehand.
 - **Streamlit dashboard** with KPIs, holdings, equity curve, market movers, period statistics (best/worst day, week and month, consistency, streaks), fundamentals, news, a data-health panel, an Advisor tab, and a one-click HTML executive report. The read-only views are open to whoever can reach the port; everything that writes — Manage (trades, watchlist, cash, alerts, settings) and the Advisor's model calls — needs the dashboard password, `PORTFOLIODB_DASHBOARD_PASSWORD`.
-- **Advisor layer** (optional): injects your `philosophy.md` + live portfolio snapshot + recent chat into every model call. Works with Anthropic, OpenAI, OpenRouter, or a **fully local model via Ollama** — so your financial data can stay on your machine, LLM included. Persists structured briefs to `advisor_briefs`. Streaming chat in the dashboard. See [docs/llm-providers.md](docs/llm-providers.md).
+- **Advisor layer** (optional): injects your `philosophy.md` + live portfolio snapshot + recent chat into every model call. Works with Anthropic, OpenAI, xAI (Grok), OpenRouter, or a **fully local model via Ollama** — so your financial data can stay on your machine, LLM included. Persists structured briefs to `advisor_briefs`. Streaming chat in the dashboard. See [docs/llm-providers.md](docs/llm-providers.md).
 - **Fundamentals enrichment** (optional): a weekly pull from Financial Datasets populates `fd_*` tables (company facts, financial metrics, earnings, filings, insider trades, institutional ownership, news).
-- **MCP server** (optional): exposes positions, P&L, KPIs, prices, fundamentals, risk analytics, trade quality, data-quality diagnostics and a consolidated portfolio review to AI agents (Claude Code, Claude Desktop, Cursor) over Streamable HTTP with Bearer auth. Read-only — same engines as the dashboard. See [MCP server](#mcp-server) below.
+- **MCP server** (optional): exposes positions, P&L, KPIs, prices, fundamentals, risk analytics, trade quality, data-quality diagnostics and a consolidated portfolio review to AI agents (Claude Code, Claude Desktop, Cursor, Grok Build, Grok Bot) over Streamable HTTP with Bearer auth. Read-only — same engines as the dashboard. See [MCP server](#mcp-server) below.
 
 ---
 
@@ -181,7 +181,7 @@ Worth setting now if they apply to you:
 |---|---|
 | `PORTFOLIODB_DASHBOARD_PASSWORD` | Unlocks the dashboard's write pages (Manage, Advisor). Any long random string. Without it they stay read-only |
 | `PORTFOLIODB_TZ` | Your IANA zone (e.g. `Europe/Berlin`). The collector window defaults are UTC-shaped, so on another zone the daily numbers will not line up ([scheduling](docs/scheduling.md)) |
-| `LLM_API_KEY` | Enables the advisor. Any provider — Anthropic, OpenAI, OpenRouter, or a local model with no key at all ([providers](docs/llm-providers.md)) |
+| `LLM_API_KEY` | Enables the advisor. Any provider — Anthropic, OpenAI, xAI (Grok), OpenRouter, or a local model with no key at all ([providers](docs/llm-providers.md)) |
 | `PORTFOLIODB_MCP_TOKEN` | Only if you plan to let AI agents query the ledger |
 
 Then keep it private:
@@ -351,7 +351,7 @@ covers tunnels, a tailnet and proxies, which are safer than a LAN bind.
 |---|---|
 | [The investor interview](docs/investor-interview.md) | A prompt that interviews you and writes your one-pager |
 | [Writing your one-pager](docs/philosophy.md) | What the advisor reads, and what makes it usable |
-| [LLM providers](docs/llm-providers.md) | Anthropic / OpenAI / OpenRouter / local Ollama |
+| [LLM providers](docs/llm-providers.md) | Anthropic / OpenAI / xAI (Grok) / OpenRouter / local Ollama |
 | [Scheduling](docs/scheduling.md) | The jobs, the collector window, upgrading |
 | [Operations](docs/operations.md) | Backups, restore, upgrades, health checks |
 | [Changelog](CHANGELOG.md) | What changed, and whether an upgrade moves a number |
@@ -380,7 +380,7 @@ PortfolioDB/
 │   ├── native_auth.py         # The password gate in front of every dashboard write
 │   ├── dashboard/             # Payload builder + the read-only views' front end:
 │   │                          # static/src (ES modules) → committed app.js / app.css (npm run build)
-│   ├── advisor.py             # Brief + chat (Anthropic/OpenAI/OpenRouter/Ollama)
+│   ├── advisor.py             # Brief + chat (Anthropic/OpenAI/xAI/OpenRouter/Ollama)
 │   ├── exec_report.py         # Self-contained HTML executive report
 │   ├── portfolio.py           # FIFO/avg-cost merge (single source of truth for positions)
 │   ├── ledger_inputs.py       # Lots and prices restated by the splits in effect — what every reader loads
@@ -614,6 +614,27 @@ Confirm it registered:
 ```bash
 claude mcp list
 ```
+
+**Grok Build (CLI):**
+
+```bash
+grok mcp add portfoliodb \
+  --transport http \
+  --header 'Authorization: Bearer ${PORTFOLIODB_MCP_TOKEN}' \
+  http://127.0.0.1:8765/mcp
+```
+
+The single quotes are deliberate: Grok Build stores the variable name and reads
+`PORTFOLIODB_MCP_TOKEN` from your environment when it connects, so the token is
+not written to its config file. `grok mcp doctor portfoliodb` checks the
+connection.
+
+**Grok Bot** runs in the cloud, so it cannot reach `127.0.0.1` on your machine.
+It needs an HTTPS address that it can reach. Read
+[exposure](docs/exposure.md#the-mcp-server) first, and list that host name in
+`PORTFOLIODB_MCP_ALLOWED_HOSTS`. Then choose **Connect apps → Add a custom
+connector → Remote HTTPS**, enter `https://<your-host>/mcp`, and add the HTTP
+header `Authorization: Bearer <PORTFOLIODB_MCP_TOKEN>`.
 
 **Claude Desktop / Cursor / other clients** — add to your MCP servers config:
 

@@ -33,7 +33,7 @@ def clean_env(monkeypatch):
     monkeypatch.setattr(llm, "_env_loaded", True)
     for name in (
         "LLM_PROVIDER", "LLM_MODEL", "LLM_BASE_URL", "LLM_API_KEY",
-        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY",
+        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "OPENROUTER_API_KEY",
         "PORTFOLIODB_ADVISOR_MODEL", "PORTFOLIODB_DISPLAY_NAME",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -101,6 +101,28 @@ class TestProviderSelection:
         assert llm.provider() == "openrouter"
         assert llm.base_url() == "https://openrouter.ai/api/v1"
 
+    def test_xai_provider_defaults(self, fake_db, monkeypatch):
+        fake_db({})
+        monkeypatch.setenv("LLM_PROVIDER", "xai")
+        assert llm.provider() == "xai"
+        assert llm.model() == "grok-4.7"
+        assert llm.base_url() == "https://api.x.ai/v1"
+
+    def test_xai_provider_from_db_setting(self, fake_db):
+        fake_db({"llm_provider": "xai"})
+        assert llm.provider() == "xai"
+
+    def test_xai_key_aliases(self, fake_db, monkeypatch):
+        fake_db({"llm_provider": "xai"})
+        assert llm.key_status() == {
+            "provider": "xai", "set": False, "env_var": "XAI_API_KEY", "optional": False,
+        }
+        monkeypatch.setenv("XAI_API_KEY", "xai-x")
+        assert llm.api_key() == "xai-x"
+        assert llm.key_status()["env_var"] == "XAI_API_KEY"
+        monkeypatch.setenv("LLM_API_KEY", "generic")
+        assert llm.api_key() == "generic"
+
     def test_unknown_provider_falls_back(self, fake_db):
         fake_db({"llm_provider": "skynet"})
         assert llm.provider() == "anthropic"
@@ -154,6 +176,9 @@ class TestProviderSelection:
         fake_db({})
         assert llm._openai_token_param("openai", 50) == {"max_completion_tokens": 50}
         assert llm._openai_token_param("openrouter", 50) == {"max_tokens": 50}
+
+    def test_xai_uses_max_completion_tokens(self):
+        assert llm._openai_token_param("xai", 50) == {"max_completion_tokens": 50}
 
 
 # ── where the key is allowed to go (audit F01) ────────────────────
@@ -264,6 +289,33 @@ class TestKeyStaysWithItsVendor:
         assert auth == "Bearer sk-proxy"
         assert "must-not-leave" not in (auth or "")
 
+    def test_xai_default_origin_gets_the_named_key(self, fake_db, monkeypatch):
+        fake_db({"llm_provider": "xai"})
+        monkeypatch.setenv("XAI_API_KEY", "xai-synthetic")
+        assert llm._key_for_destination("xai", llm.base_url("xai")) == "xai-synthetic"
+
+    def test_xai_other_origin_refuses_the_named_key(self, fake_db, monkeypatch):
+        fake_db({"llm_provider": "xai"})
+        monkeypatch.setenv("XAI_API_KEY", "xai-synthetic")
+        with pytest.raises(RuntimeError, match="XAI_API_KEY stays with its vendor"):
+            llm._key_for_destination("xai", "https://proxy.example/v1")
+
+    def test_real_sdk_sends_xai_key_only_to_xai(self, fake_db, monkeypatch):
+        fake_db({"llm_provider": "xai"})
+        monkeypatch.setenv("XAI_API_KEY", "xai-synthetic")
+        url, auth = _drive_real_sdk("xai")
+        assert url.startswith("https://api.x.ai/v1/")
+        assert auth == "Bearer xai-synthetic"
+
+    def test_real_sdk_sends_only_the_generic_key_to_an_xai_proxy(self, fake_db, monkeypatch):
+        fake_db({"llm_provider": "xai"})
+        monkeypatch.setenv("XAI_API_KEY", "xai-must-not-leave")
+        monkeypatch.setenv("LLM_API_KEY", "sk-proxy")
+        monkeypatch.setenv("LLM_BASE_URL", "https://proxy.example/v1")
+        url, auth = _drive_real_sdk("xai")
+        assert url.startswith("https://proxy.example/v1/")
+        assert auth == "Bearer sk-proxy"
+
     def test_keyless_local_provider_still_works(self, fake_db, monkeypatch):
         fake_db({"llm_provider": "ollama"})
         monkeypatch.setenv("LLM_BASE_URL", "http://host.docker.internal:11434/v1")
@@ -340,6 +392,15 @@ class TestAdvisorDisabledReason:
         fake_db({"llm_provider": "openai"})
         reason = advisor._advisor_disabled_reason()
         assert reason and "OPENAI_API_KEY" in reason
+
+    def test_xai_reason_names_its_env_var_when_missing(self, fake_db):
+        fake_db({"llm_provider": "xai"})
+        assert "XAI_API_KEY" in (advisor._advisor_disabled_reason() or "")
+
+    def test_xai_key_alone_is_enough(self, fake_db, monkeypatch):
+        fake_db({"llm_provider": "xai"})
+        monkeypatch.setenv("XAI_API_KEY", "xai-x")
+        assert advisor._advisor_disabled_reason() is None
 
     def test_local_provider_needs_no_key(self, fake_db):
         fake_db({"llm_provider": "ollama"})

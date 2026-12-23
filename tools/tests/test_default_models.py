@@ -61,6 +61,13 @@ def test_the_registry_in_app_llm_is_the_one_the_app_imports(monkeypatch):
     assert llm.DEFAULT_MODEL_REVIEW == REVIEW
 
 
+def test_xai_default_is_registered_against_the_openrouter_listing():
+    assert DEFAULTS["xai"] == "grok-4.7"
+    assert REVIEW["xai"]["model"] == "grok-4.7"
+    assert REVIEW["xai"]["listing"] == ("openrouter", "x-ai/grok-4.7")
+    assert REVIEW["xai"]["source"].startswith("https://docs.x.ai/")
+
+
 def test_checker_passes_the_real_registry_on_the_day_it_was_reviewed():
     assert checker.offline_problems(DEFAULTS, REVIEW, date(2026, 11, 15)) == []
 
