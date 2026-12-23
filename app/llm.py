@@ -331,14 +331,18 @@ def _openai_create(client: Any, **request: Any) -> Any:
 
     OpenAI answers an error with ``{"error": {"message": ...}}``. xAI answers
     with ``{"error": "..."}``, and the SDK leaves a plain string out of the
-    exception text, so a wrong key would read only "Error code: 400".
+    exception text, so a wrong key would read only "Error code: 400". The key
+    is masked first, because some servers repeat it in that string.
     """
     try:
         return client.chat.completions.create(**request)  # nosemgrep
     except Exception as e:
         reason = getattr(e, "body", None)
         if isinstance(reason, str) and reason and reason not in str(e):
-            raise RuntimeError(f"{e} - {reason[:500]}") from e
+            key = getattr(client, "api_key", None)
+            if key:
+                reason = reason.replace(key, "[API key]")
+            e.args = (f"{e} - {reason[:500]}",)
         raise
 
 

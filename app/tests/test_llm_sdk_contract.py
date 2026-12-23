@@ -18,6 +18,7 @@ import importlib
 import json
 import time
 
+import openai
 import pytest
 
 import llm
@@ -202,8 +203,6 @@ def _chat_stream() -> bytes:
 
 @pytest.fixture
 def openai_server(use_settings, monkeypatch):
-    import openai
-
     def reply(request, http):
         if json.loads(request.content).get("stream"):
             return http.Response(200, content=_chat_stream(),
@@ -270,8 +269,16 @@ class TestOpenAiSdk:
         monkeypatch.setenv("XAI_API_KEY", "xai-test")
         rec = openai_server("xai")
         rec._reply = lambda request, http: http.Response(400, json={"code": "invalid-argument", "error": error})
-        with pytest.raises(Exception, match="400.*Incorrect API key provided") as caught:
+        with pytest.raises(openai.BadRequestError, match="400.*Incorrect API key provided"):
             call()
+
+    def test_a_refusal_that_repeats_the_key_is_masked(self, openai_server, monkeypatch):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+        rec._reply = lambda request, http: http.Response(401, json={"error": "Bad key: xai-test"})
+        with pytest.raises(openai.AuthenticationError) as caught:
+            llm.complete(SYSTEM, MESSAGES)
+        assert "Bad key: [API key]" in str(caught.value)
         assert "xai-test" not in str(caught.value)
 
     def test_compat_server_gets_max_tokens(self, openai_server):
