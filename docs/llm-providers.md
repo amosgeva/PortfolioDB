@@ -36,9 +36,9 @@ never the vendor's.
 | `custom` | (set your own) | `LLM_API_KEY` (if the server wants one) | set your own |
 
 Only two code paths exist (`app/llm.py`): the native `anthropic` SDK, and one
-OpenAI-compatible path that covers everything else — xAI's Grok API, OpenRouter
-(which proxies 300+ models), and the same dialect is spoken by Ollama, LM
-Studio, Groq, Mistral, DeepSeek, etc.
+OpenAI-compatible path that covers everything else — OpenRouter proxies 300+
+models, and the same dialect is spoken by xAI, Ollama, LM Studio, Groq,
+Mistral, DeepSeek, etc.
 
 One detail differs by provider: `openai` and `xai` are sent
 `max_completion_tokens` (xAI documents `max_tokens` as deprecated), every other

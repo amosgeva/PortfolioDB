@@ -115,8 +115,6 @@ DEFAULT_MODEL_REVIEW = {
     "xai": {
         # xAI's flagship at review time (Grok 4.7, succeeding 4.6). xAI's own
         # catalogue lists it, and OpenRouter lists it with no expiration date.
-        # Pinned to the concrete ID: xAI's `grok-latest` alias resolves to an
-        # older model than the flagship, so it would not mean "current".
         "model": "grok-4.7",
         "reviewed": "2026-12-23",
         "review_by": "2027-03-23",

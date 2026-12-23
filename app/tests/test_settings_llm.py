@@ -395,8 +395,7 @@ class TestAdvisorDisabledReason:
 
     def test_xai_reason_names_its_env_var_when_missing(self, fake_db):
         fake_db({"llm_provider": "xai"})
-        reason = advisor._advisor_disabled_reason()
-        assert reason and "XAI_API_KEY" in reason
+        assert "XAI_API_KEY" in (advisor._advisor_disabled_reason() or "")
 
     def test_xai_key_alone_is_enough(self, fake_db, monkeypatch):
         fake_db({"llm_provider": "xai"})
