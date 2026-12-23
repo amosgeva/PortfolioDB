@@ -16,6 +16,16 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+### Added
+
+- **`xai` (xAI / Grok API) is a first-class advisor provider.** Set
+  `LLM_PROVIDER=xai` and `XAI_API_KEY` (or the generic `LLM_API_KEY`); the
+  default model is `grok-4.7` at `https://api.x.ai/v1`. It uses the
+  OpenAI-compatible path, is sent `max_completion_tokens`, and is in the
+  weekly default-model check. Like `openai` and `openrouter`, `XAI_API_KEY`
+  is bound to xAI's origin: an `LLM_BASE_URL` pointing elsewhere gets only
+  `LLM_API_KEY`. No schema change and nothing to do on upgrade.
+
 ### Security
 
 - **The six supercronic `.trivyignore` entries are gone.** They covered the Go

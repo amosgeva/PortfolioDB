@@ -11,10 +11,10 @@ This script reads both with `ast` (it never imports the app) and reports:
     expiration date within --horizon-days (default 45).
 
 The public listings need no credentials: OpenRouter's model list, which mirrors
-the Anthropic and OpenAI catalogues and publishes `expiration_date` for a model
-being withdrawn, and the Ollama registry's manifest for a library model.
-Anthropic's and OpenAI's own model lists require an API key and are not used,
-which is why every entry also carries a date that fails on its own.
+the Anthropic, OpenAI and xAI catalogues and publishes `expiration_date` for a
+model being withdrawn, and the Ollama registry's manifest for a library model.
+Anthropic's, OpenAI's and xAI's own model lists require an API key and are not
+used, which is why every entry also carries a date that fails on its own.
 
     python3 tools/check_default_models.py [--online] [--today YYYY-MM-DD]
 

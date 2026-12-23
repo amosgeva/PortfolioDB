@@ -50,6 +50,7 @@ SYNTHETIC_ENV = (
     "PORTFOLIODB_DASHBOARD_PASSWORD=synthetic-dashboard\n"
     "ANTHROPIC_API_KEY=synthetic-llm-key\n"
     "OPENAI_API_KEY=synthetic-openai-key\n"
+    "XAI_API_KEY=synthetic-xai-key\n"
     "OPENROUTER_API_KEY=synthetic-openrouter-key\n"
     "LLM_API_KEY=synthetic-generic-llm-key\n"
     "FINANCIAL_DATASETS_API_KEY=synthetic-fd-key\n"
@@ -455,7 +456,7 @@ def test_the_collector_is_handed_an_allowlist_not_the_env_file(full_model):
 
 def test_the_collector_holds_no_api_key_not_even_a_new_one(full_model):
     env = _env(full_model, "scheduler")
-    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "LLM_API_KEY",
+    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "OPENROUTER_API_KEY", "LLM_API_KEY",
                 "FINANCIAL_DATASETS_API_KEY", "SOMEVENDOR_API_KEY", "PORTFOLIODB_MCP_TOKEN",
                 "PORTFOLIODB_MCP_RO_PASSWORD", "PGADMIN_PASSWORD", "PORTFOLIODB_DASHBOARD_PASSWORD"):
         assert key not in env, f"the collector holds {key}"

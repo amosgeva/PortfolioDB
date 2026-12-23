@@ -36,7 +36,7 @@ def clean_env(monkeypatch):
     monkeypatch.setattr(llm, "_env_loaded", True)
     for name in (
         "LLM_PROVIDER", "LLM_MODEL", "LLM_BASE_URL", "LLM_API_KEY",
-        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY",
+        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "OPENROUTER_API_KEY",
         "PORTFOLIODB_ADVISOR_MODEL",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -235,6 +235,28 @@ class TestOpenAiSdk:
         assert body["messages"] == [{"role": "system", "content": "sys A\n\nsys B"}] + MESSAGES
         assert body["max_completion_tokens"] == 50
         assert "max_tokens" not in body
+
+    def test_xai_request_shape(self, openai_server, monkeypatch):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+
+        assert llm.complete(SYSTEM, MESSAGES, max_tokens=50) == "answer"
+
+        req = rec.requests[-1]
+        assert str(req.url) == "https://api.x.ai/v1/chat/completions"
+        assert req.headers["authorization"] == "Bearer xai-test"
+        body = rec.body
+        assert body["model"] == "gpt-test"
+        assert body["messages"] == [{"role": "system", "content": "sys A\n\nsys B"}] + MESSAGES
+        assert body["max_completion_tokens"] == 50
+        assert "max_tokens" not in body
+
+    def test_xai_stream_yields_only_content_deltas(self, openai_server, monkeypatch):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+        assert list(llm.stream(SYSTEM, MESSAGES, max_tokens=10)) == ["Hel", "lo"]
+        assert rec.body["stream"] is True
+        assert rec.body["max_completion_tokens"] == 10
 
     def test_compat_server_gets_max_tokens(self, openai_server):
         rec = openai_server("ollama")

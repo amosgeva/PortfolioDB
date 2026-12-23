@@ -21,8 +21,8 @@ and trigger a brief, and the OpenAI-compatible client would send them
 ``OPENAI_API_KEY`` as a Bearer header (audit F01, 2026-09-09). A URL typed
 into an unauthenticated form must never decide where a secret goes. On top
 of that, ``_key_for_destination`` binds each vendor's named key to that
-vendor's origin: an ``LLM_BASE_URL`` that points ``openai`` or ``openrouter``
-elsewhere gets only the generic ``LLM_API_KEY``, never the vendor's.
+vendor's origin: an ``LLM_BASE_URL`` that points ``openai``, ``xai`` or
+``openrouter`` elsewhere gets only the generic ``LLM_API_KEY``, never the vendor's.
 
 The advisor's value is its context assembly, which stays in advisor.py; this
 module only owns "given system blocks + messages, produce text".
@@ -62,11 +62,12 @@ def _load_env_file_once() -> None:
                 os.environ[parsed[0]] = parsed[1]
 
 
-PROVIDERS = ("anthropic", "openai", "openrouter", "ollama", "custom")
+PROVIDERS = ("anthropic", "openai", "xai", "openrouter", "ollama", "custom")
 
 _DEFAULT_MODEL = {
     "anthropic": "claude-sonnet-5",
     "openai": "gpt-6.1-sol",
+    "xai": "grok-4.7",
     "openrouter": "anthropic/claude-sonnet-5",
     "ollama": "llama3.3",
     "custom": "",
@@ -84,9 +85,9 @@ _DEFAULT_MODEL = {
 #   * a public listing no longer has the ID, or lists it with an expiration
 #     date within the next 45 days.
 # The public listings are OpenRouter's /api/v1/models, which mirrors the
-# Anthropic and OpenAI catalogues and publishes `expiration_date` for models
+# Anthropic, OpenAI and xAI catalogues and publishes `expiration_date` for models
 # being withdrawn, and the Ollama registry's manifest for a library model.
-# Anthropic's and OpenAI's own /v1/models require an API key, so they are not
+# Anthropic's, OpenAI's and xAI's own /v1/models require an API key, so they are not
 # used. tools/tests/test_default_models.py keeps this in step with
 # _DEFAULT_MODEL. To change a default: change both, re-check the vendor page,
 # and move `reviewed` / `review_by`. docs/llm-providers.md describes the check.
@@ -111,6 +112,17 @@ DEFAULT_MODEL_REVIEW = {
         "source": "https://developers.openai.com/api/docs/models/all",
         "listing": ("openrouter", "openai/gpt-6.1-sol"),
     },
+    "xai": {
+        # xAI's flagship at review time (Grok 4.7, succeeding 4.6). xAI's own
+        # catalogue lists it, and OpenRouter lists it with no expiration date.
+        # Pinned to the concrete ID: xAI's `grok-latest` alias resolves to an
+        # older model than the flagship, so it would not mean "current".
+        "model": "grok-4.7",
+        "reviewed": "2026-12-23",
+        "review_by": "2027-03-23",
+        "source": "https://docs.x.ai/developers/models",
+        "listing": ("openrouter", "x-ai/grok-4.7"),
+    },
     "openrouter": {
         "model": "anthropic/claude-sonnet-5",
         "reviewed": "2026-11-15",
@@ -131,6 +143,7 @@ _DEFAULT_BASE_URL = {
     # Written out rather than left to the SDK's default so the origin check in
     # _key_for_destination has something to compare against.
     "openai": "https://api.openai.com/v1",
+    "xai": "https://api.x.ai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     # From a container, host Ollama is http://host.docker.internal:11434/v1
     # (on Linux add `extra_hosts: host.docker.internal:host-gateway`).
@@ -138,13 +151,14 @@ _DEFAULT_BASE_URL = {
 }
 
 # Vendors whose named key must only ever reach that vendor's own origin.
-_VENDOR_BOUND = frozenset({"openai", "openrouter"})
+_VENDOR_BOUND = frozenset({"openai", "xai", "openrouter"})
 
 # First non-empty env var wins. LLM_API_KEY is the generic knob; the
 # provider-specific names keep existing setups working unchanged.
 _KEY_ENVS = {
     "anthropic": ("LLM_API_KEY", "ANTHROPIC_API_KEY"),
     "openai": ("LLM_API_KEY", "OPENAI_API_KEY"),
+    "xai": ("LLM_API_KEY", "XAI_API_KEY"),
     "openrouter": ("LLM_API_KEY", "OPENROUTER_API_KEY"),
     "ollama": ("LLM_API_KEY",),
     "custom": ("LLM_API_KEY",),
@@ -210,7 +224,7 @@ def _origin(url: str) -> str:
 def _key_for_destination(p: str, url: str | None) -> str | None:
     """The key allowed to travel to ``url`` when the provider is ``p``.
 
-    A vendor's named key (OPENAI_API_KEY, OPENROUTER_API_KEY) goes only to
+    A vendor's named key (OPENAI_API_KEY, XAI_API_KEY, OPENROUTER_API_KEY) goes only to
     that vendor's origin. Point the provider anywhere else with LLM_BASE_URL
     and the request carries the generic LLM_API_KEY or nothing — a proxy or a
     self-hosted server gets a credential meant for it, never one meant for
@@ -305,9 +319,11 @@ def _openai_client(p: str, http_client: Any = None):
 
 
 def _openai_token_param(p: str, max_tokens: int) -> dict:
-    # OpenAI proper renamed the knob; the compat ecosystem (OpenRouter,
+    # OpenAI proper renamed the knob, and xAI's chat-completions reference
+    # documents max_completion_tokens too, marking max_tokens deprecated (it
+    # still accepts both). The rest of the compat ecosystem (OpenRouter,
     # Ollama, Groq, ...) still speaks max_tokens.
-    if p == "openai":
+    if p in ("openai", "xai"):
         return {"max_completion_tokens": max_tokens}
     return {"max_tokens": max_tokens}
 

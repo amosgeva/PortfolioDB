@@ -1116,7 +1116,7 @@ def _render_settings_section(get_conn, put_conn, unlocked: bool) -> None:
                 options=providers,
                 index=providers.index(current_provider),
                 help="anthropic = native Claude SDK. The rest use the OpenAI-compatible "
-                     "path (openai / openrouter / ollama / custom base URL).",
+                     "path (openai / xai / openrouter / ollama / custom base URL).",
                 key="m2_set_provider", **DRAFT,
             )
             sc2.caption(f"currently: {_src('llm_provider', 'LLM_PROVIDER')}")
