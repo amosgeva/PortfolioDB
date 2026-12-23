@@ -328,6 +328,22 @@ def _openai_token_param(p: str, max_tokens: int) -> dict:
     return {"max_tokens": max_tokens}
 
 
+def _openai_create(client: Any, **request: Any) -> Any:
+    """``chat.completions.create``, keeping the server's reason for a refusal.
+
+    OpenAI answers an error with ``{"error": {"message": ...}}``. xAI answers
+    with ``{"error": "..."}``, and the SDK leaves a plain string out of the
+    exception text, so a wrong key would read only "Error code: 400".
+    """
+    try:
+        return client.chat.completions.create(**request)  # nosemgrep
+    except Exception as e:
+        reason = getattr(e, "body", None)
+        if isinstance(reason, str) and reason and reason not in str(e):
+            raise RuntimeError(f"{e} - {reason[:500]}") from e
+        raise
+
+
 def complete(system_blocks: list[dict], messages: list[dict], *, max_tokens: int = 8000) -> str:
     """One-shot completion → the response text."""
     p = provider()
@@ -343,7 +359,8 @@ def complete(system_blocks: list[dict], messages: list[dict], *, max_tokens: int
         return next((b.text for b in resp.content if b.type == "text"), "").strip()
 
     client = _openai_client(p)
-    resp = client.chat.completions.create(  # nosemgrep
+    resp = _openai_create(
+        client,
         model=model(p),
         messages=[{"role": "system", "content": _flatten_system(system_blocks)}] + messages,
         **_openai_token_param(p, max_tokens),
@@ -367,7 +384,8 @@ def stream(system_blocks: list[dict], messages: list[dict], *, max_tokens: int =
         return
 
     client = _openai_client(p)
-    resp = client.chat.completions.create(  # nosemgrep
+    resp = _openai_create(
+        client,
         model=model(p),
         messages=[{"role": "system", "content": _flatten_system(system_blocks)}] + messages,
         stream=True,

@@ -258,6 +258,22 @@ class TestOpenAiSdk:
         assert rec.body["stream"] is True
         assert rec.body["max_completion_tokens"] == 10
 
+    @pytest.mark.parametrize("call", [
+        lambda: llm.complete(SYSTEM, MESSAGES),
+        lambda: list(llm.stream(SYSTEM, MESSAGES)),
+    ], ids=["complete", "stream"])
+    @pytest.mark.parametrize("error", [
+        "Incorrect API key provided.",               # xAI: a plain string
+        {"message": "Incorrect API key provided."},  # OpenAI: an object
+    ], ids=["string", "object"])
+    def test_a_refusal_keeps_the_servers_reason(self, openai_server, monkeypatch, call, error):
+        monkeypatch.setenv("XAI_API_KEY", "xai-test")
+        rec = openai_server("xai")
+        rec._reply = lambda request, http: http.Response(400, json={"code": "invalid-argument", "error": error})
+        with pytest.raises(Exception, match="400.*Incorrect API key provided") as caught:
+            call()
+        assert "xai-test" not in str(caught.value)
+
     def test_compat_server_gets_max_tokens(self, openai_server):
         rec = openai_server("ollama")
         llm.complete(SYSTEM, MESSAGES, max_tokens=50)
