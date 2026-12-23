@@ -615,7 +615,28 @@ Confirm it registered:
 claude mcp list
 ```
 
-**Claude Desktop / Cursor / Grok Build / Grok Bot / other clients** — add to your MCP servers config:
+**Grok Build (CLI):**
+
+```bash
+grok mcp add portfoliodb \
+  --transport http \
+  --header 'Authorization: Bearer ${PORTFOLIODB_MCP_TOKEN}' \
+  http://127.0.0.1:8765/mcp
+```
+
+The single quotes are deliberate: Grok Build stores the variable name and reads
+`PORTFOLIODB_MCP_TOKEN` from your environment when it connects, so the token is
+not written to its config file. `grok mcp doctor portfoliodb` checks the
+connection.
+
+**Grok Bot** runs in the cloud, so it cannot reach `127.0.0.1` on your machine.
+It needs an HTTPS address that it can reach. Read
+[exposure](docs/exposure.md#the-mcp-server) first, and list that host name in
+`PORTFOLIODB_MCP_ALLOWED_HOSTS`. Then choose **Connect apps → Add a custom
+connector → Remote HTTPS**, enter `https://<your-host>/mcp`, and add the HTTP
+header `Authorization: Bearer <PORTFOLIODB_MCP_TOKEN>`.
+
+**Claude Desktop / Cursor / other clients** — add to your MCP servers config:
 
 ```json
 {
