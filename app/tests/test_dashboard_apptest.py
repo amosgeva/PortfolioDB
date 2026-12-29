@@ -8,8 +8,8 @@ whole suite and show a red traceback on :8501.
 
 Every view reads Postgres, so this needs the real database and follows the
 same gate as the other SQL modules: skip without one, fail when
-PORTFOLIODB_TESTS_REQUIRE_DB is set. Read-only: no button is pressed, so
-nothing is written and no news fetch is started.
+PORTFOLIODB_TESTS_REQUIRE_DB is set. Read-only: the one button pressed is
+Refresh, in a locked session, which writes nothing and starts no news fetch.
 """
 
 from __future__ import annotations
@@ -82,3 +82,16 @@ def test_portfolio_view_embeds_the_live_payload():
         assert placeholder not in html
     assert '"initialView": "portfolio"' in html
     assert '"stocks":' in html
+
+
+def test_refresh_redraws_the_page_even_when_nothing_changed():
+    # Streamlit keeps an iframe whose HTML is identical, so without something
+    # new in it a click on Refresh never got its "Updated" confirmation.
+    at = _run("portfolio")
+    before = at.get("iframe")[0].proto.srcdoc
+    at.button(key="bg_refresh").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    clicked = at.get("iframe")[0].proto.srcdoc
+    assert clicked != before
+    at.run()   # any other rerun leaves the frame alone
+    assert at.get("iframe")[0].proto.srcdoc == clicked

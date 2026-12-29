@@ -56,6 +56,7 @@ import native_auth
 import native_jobs
 from dashboard import nav as dash_nav
 from dashboard import payload as dash_payload
+from dashboard import payload_cache as dash_payload_cache
 from dashboard import queries as dash_queries
 from db import load_config
 
@@ -191,7 +192,7 @@ def _news_job() -> None:
     """Background body: fetch, then drop the cached payload so the next render
     shows the new headlines. Raises on failure so the job records it."""
     ok, output = _fetch_news_now()
-    build_payload.clear()
+    payload_cache().clear()
     if not ok:
         raise RuntimeError((output or "news fetch failed").strip()[-400:])
 
@@ -205,7 +206,7 @@ def maybe_refresh_news(session) -> str:
     Gated (audit A-1): the fetch runs fd_weekly_enrichment, which writes to
     the database and spends the Financial Datasets key, so it needs an
     unlocked session like every other dashboard write. The ordinary refresh —
-    clearing the payload cache and redrawing — stays open to everyone.
+    checking the database and redrawing — stays open to everyone.
 
     Non-blocking and process-wide (audit N-10): the fetch runs on a background
     thread, and starts at most once per NEWS_FETCH_THROTTLE_S whichever
@@ -232,14 +233,36 @@ def maybe_refresh_news(session) -> str:
 # ═══════════════════════════════════════════════════════════
 
 
-@st.cache_data(ttl=120)
-def build_payload() -> dict:
-    """Assemble the live PDB-shaped feed consumed by the embedded design."""
+def _build_payload_now() -> dict:
     conn = get_conn()
     try:
         return dash_payload.build_payload_data(conn, load_fundamentals)
     finally:
         put_conn(conn)
+
+
+def _payload_fingerprint() -> dash_payload_cache.Fingerprint:
+    conn = get_conn()
+    try:
+        return dash_payload_cache.read_fingerprint(conn)
+    finally:
+        put_conn(conn)
+
+
+@st.cache_resource
+def payload_cache() -> dash_payload_cache.PayloadCache:
+    """The process-wide payload: checked against the database on every read,
+    never over 120s old, and rebuilt in the background when data changes."""
+    return dash_payload_cache.PayloadCache(
+        _build_payload_now, _payload_fingerprint,
+        prebuild=dash_payload_cache.prebuild_enabled(),
+    )
+
+
+def build_payload() -> dict:
+    """The live PDB-shaped feed consumed by the embedded design. Shared between
+    sessions: read it, do not change it."""
+    return payload_cache().get()
 
 
 @st.cache_data(ttl=900)
@@ -287,10 +310,10 @@ DESIGN_HTML = _static_text("shell.html")
 APP_JS = _static_text("app.js")
 
 
-def build_html(payload: dict, initial_view: str = "portfolio") -> str:
+def build_html(payload: dict, initial_view: str = "portfolio", checked_at: str | None = None) -> str:
     # Escape "<" so an external news title containing "</script>" cannot break
     # out of the inline <script> block (json.dumps leaves "<" untouched).
-    data_json = json.dumps({**payload, "initialView": initial_view}).replace("<", "\\u003c")
+    data_json = json.dumps({**payload, "initialView": initial_view, "checkedAt": checked_at}).replace("<", "\\u003c")
     return (
         DESIGN_HTML
         .replace("__CSS__", DESIGN_CSS)
@@ -315,10 +338,10 @@ view = st.query_params.get("view", "portfolio")
 
 # The in-iframe refresh button navigates here with a "?r=<ts>" cache-bust;
 # clear the markets payload so the reload shows fresh prices, then drop the
-# param. Only build_payload — the 900s fundamentals cache changes weekly and
+# param. Only the payload — the 900s fundamentals cache changes weekly and
 # clearing it too would force a full FD re-read on every manual refresh.
 if "r" in st.query_params:
-    build_payload.clear()
+    payload_cache().clear()
     with contextlib.suppress(Exception):
         del st.query_params["r"]
 
@@ -350,8 +373,13 @@ else:
     initial_view = view if view in FRAME_VIEWS else FRAME_VIEWS[0]
     # Hidden control: the in-iframe refresh icon clicks this (via the parent DOM)
     # to trigger a soft websocket rerun with fresh data — no full page reload.
+    # The rerun itself is the refresh: build_payload() compares the database
+    # with what it holds and rebuilds only when something changed.
     if st.button("refresh", key="bg_refresh"):
-        build_payload.clear()  # keep the 900s fundamentals cache (weekly data)
+        # Identical HTML is not re-mounted by Streamlit, so an unchanged payload
+        # would leave the page on its "Refreshing…" toast. The time of the click
+        # makes the frame new, and the page confirms the check.
+        st.session_state["_checked_at"] = datetime.now(timezone.utc).isoformat()
         # Top up stale news in the background (cache-first) — unlocked sessions only.
         if maybe_refresh_news(st.session_state) == "locked":
             # Fetching headlines writes to the database and spends the
@@ -387,4 +415,4 @@ else:
     st.session_state["_painted"] = True
     # height is the no-JS fallback only: app.js resizes its own iframe to the
     # parent viewport (fitViewport) so the 100vh shell owns exactly one screen.
-    st.iframe(build_html(payload, initial_view), height=1180)
+    st.iframe(build_html(payload, initial_view, st.session_state.get("_checked_at")), height=1180)

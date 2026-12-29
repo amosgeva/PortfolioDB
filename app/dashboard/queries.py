@@ -46,25 +46,35 @@ def prev_close(conn) -> list[dict]:
     day change always reflects the latest session's move. The old
     "newest price strictly before today" version collapsed to the latest
     snapshot itself whenever today had no snapshots yet (pre-market, weekends,
-    holidays), silently showing a 0.00% day change."""
+    holidays), silently showing a 0.00% day change.
+
+    Aggregates rather than ranking every row: a window over the whole table
+    sorted it to disk on each refresh. The calendar-day comparison decides;
+    `surely_before` only spares the time-zone conversion for rows hours clear
+    of the boundary."""
     return fetch_all(
         conn,
         """
         WITH latest AS (
-          SELECT symbol, MAX(ts) AS ts FROM price_snapshots
-          WHERE last_price > 0 GROUP BY symbol
-        ),
-        prev AS (
-          SELECT ps.symbol, ps.ts, ps.last_price,
-                 ROW_NUMBER() OVER (PARTITION BY ps.symbol ORDER BY ps.ts DESC) AS rn
+          SELECT symbol, ts, (ts AT TIME ZONE %s)::date AS day,
+                 date_trunc('day', ts AT TIME ZONE %s) AT TIME ZONE %s
+                   - interval '3 hours' AS surely_before
+          FROM (
+            SELECT symbol, MAX(ts) AS ts FROM price_snapshots
+            WHERE last_price > 0 GROUP BY symbol
+          ) m
+        ), prev AS (
+          SELECT ps.symbol, MAX(ps.ts) AS ts
           FROM price_snapshots ps
           JOIN latest l ON l.symbol = ps.symbol
-          WHERE ps.last_price > 0
-            AND (ps.ts AT TIME ZONE %s)::date < (l.ts AT TIME ZONE %s)::date
+          WHERE ps.last_price > 0 AND ps.ts < l.ts
+            AND (ps.ts < l.surely_before OR (ps.ts AT TIME ZONE %s)::date < l.day)
+          GROUP BY ps.symbol
         )
-        SELECT symbol, ts, last_price FROM prev WHERE rn = 1;
+        SELECT ps.symbol, ps.ts, ps.last_price
+        FROM prev JOIN price_snapshots ps USING (symbol, ts);
         """,
-        (TZ_NAME, TZ_NAME),
+        (TZ_NAME,) * 4,
     )
 
 
@@ -126,13 +136,18 @@ def second_latest_prices(conn) -> list[dict]:
     return fetch_all(
         conn,
         """
-        WITH ranked AS (
-          SELECT symbol, ts, last_price,
-                 ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY ts DESC) AS rn
-          FROM price_snapshots
-          WHERE last_price > 0
+        WITH latest AS (
+          SELECT symbol, MAX(ts) AS ts FROM price_snapshots
+          WHERE last_price > 0 GROUP BY symbol
+        ), second AS (
+          SELECT ps.symbol, MAX(ps.ts) AS ts
+          FROM price_snapshots ps
+          JOIN latest l ON l.symbol = ps.symbol
+          WHERE ps.last_price > 0 AND ps.ts < l.ts
+          GROUP BY ps.symbol
         )
-        SELECT symbol, ts, last_price FROM ranked WHERE rn = 2;
+        SELECT ps.symbol, ps.ts, ps.last_price
+        FROM second JOIN price_snapshots ps USING (symbol, ts);
         """,
     )
 

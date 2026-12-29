@@ -195,12 +195,14 @@ A few rows are updated in place: `settings`, instrument flags, `price_alerts.act
 
 **Exception:** a read may be served from a short-lived cache rather than recomputed.
 The MCP positions service (`app/mcp/services/positions.py`) memoises its positions frame for 60s (`_FRAME_CACHE_TTL_SECONDS`), except inside a review's single snapshot.
-The dashboard caches its payload for 120s (`@st.cache_data(ttl=120)`). A figure can be stale by up to that long.
+The dashboard holds one payload for at most 120s (`MAX_AGE_S` in `app/dashboard/payload_cache.py`). Every read first compares a fingerprint of the tables it is built from (row counts and row versions) and rebuilds when one moved. While a collector run is in progress, its partial prices wait for the run to end.
+A background thread makes the same check and rebuilds ahead of the reader; `PORTFOLIODB_DASHBOARD_PREBUILD=0` turns that off. A table that `build_payload_data` starts reading must be added to `LEDGER_TABLES` there.
+A figure can be stale by up to those lifetimes.
 
 A cache entry is a memo of the computation, not a recorded position; the derivation is still the source of truth.
 Keep both lifetimes short, and keep them. A backfill mutates history behind the cutoff, and a longer window would serve figures computed from lots that have since changed.
 
-**Exception:** for a guaranteed-fresh read, clear the cache (`clear_frame_cache()` / `build_payload.clear()`) rather than lengthening or deleting its lifetime.
+**Exception:** for a guaranteed-fresh read, clear the cache (`clear_frame_cache()` / `payload_cache().clear()`) rather than lengthening or deleting its lifetime.
 
 ### P&L engines (`app/fifo.py`, `app/avg_cost.py`)
 Two parallel engines over one `Lot` class (`ledger_core.Lot`), with `run_*` entry points:
