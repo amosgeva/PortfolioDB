@@ -16,6 +16,19 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Refresh no longer waits when prices have just been collected.** A click in
+  the seconds after a collector run waited for the rebuild. The page now draws
+  at once with the prices it has (never over 120 seconds old), says new prices
+  are loading, and redraws by itself when they are ready. A trade or any other
+  ledger change still never shows an older payload.
+- **The benchmark collection no longer looks like a ledger change.** Every run
+  rewrote its `instruments` rows with the values they already had, which made
+  the next Refresh wait for a full rebuild. Only a changed flag is written now.
+- **A redraw the server starts keeps the open pane.** After a background news
+  fetch the page went back to the pane it was first opened on.
+
 ## [1.10.0] — 2026-12-29
 
 ### Added

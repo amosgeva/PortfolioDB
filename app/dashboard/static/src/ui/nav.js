@@ -105,7 +105,9 @@ export function initNav() {
 /** Open the pane the URL or a soft refresh asked for, and follow back/forward. */
 export function restoreView() {
   // A soft refresh stashes the pane it was on (consumed once).
-  const initial = session.take('pdb_refresh_view') || app.D.initialView;
+  // Without one (a redraw the server started) the URL knows: syncUrl keeps it on
+  // the open pane, while the server only knows the pane the session began with.
+  const initial = session.take('pdb_refresh_view') || parentQueryView() || app.D.initialView;
   if (initial && initial !== FIRST && item(TITLES, initial)) switchView(initial, true);
   onParent('popstate', (ev) => {
     const v = ev.state?.pdbView || parentQueryView() || FIRST;

@@ -1544,7 +1544,7 @@
     $all(".tabbar [data-tab]").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.tab)));
   }
   function restoreView() {
-    const initial = session.take("pdb_refresh_view") || app.D.initialView;
+    const initial = session.take("pdb_refresh_view") || parentQueryView() || app.D.initialView;
     if (initial && initial !== FIRST && item(TITLES, initial)) switchView(initial, true);
     onParent("popstate", (ev) => {
       const v = ev.state?.pdbView || parentQueryView() || FIRST;
@@ -3624,7 +3624,11 @@
     onFirstShow("fundamentals", renderFundamentals);
     onFirstShow("history", renderHistory);
     restoreView();
-    if (session.take("pdb_refreshed")) toast("Updated just now");
+    const refreshed = session.take("pdb_refreshed");
+    if (app.D.pricesPending) {
+      toast("New prices are loading…");
+      session.set("pdb_refreshed", "1");
+    } else if (refreshed) toast("Updated just now");
     flashChangedPrices();
   }
   mount(typeof DATA !== "undefined" ? DATA : {});

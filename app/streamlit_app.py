@@ -84,7 +84,7 @@ st.markdown(
       .st-key-bg_refresh { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; }
       /* hidden controls the in-iframe rail clicks to open a native page in
          this same session (a rerun, not a page load) */
-      .st-key-pdb_nav, .st-key-pdb_news_poll { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+      .st-key-pdb_nav, .st-key-pdb_news_poll, .st-key-pdb_price_poll { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -265,6 +265,21 @@ def build_payload() -> dict:
     return payload_cache().get()
 
 
+PENDING_POLL_S = 1.0
+
+
+def _redraw_when_replaced(version: int) -> None:
+    """The page was drawn while newer prices were being prepared: redraw it
+    when they are ready, without another click."""
+    @st.fragment(run_every=PENDING_POLL_S)
+    def _poll():
+        if payload_cache().replaced(version):
+            st.rerun(scope="app")
+
+    with st.container(key="pdb_price_poll"):
+        _poll()
+
+
 @st.cache_data(ttl=900)
 def load_fundamentals(universe: tuple[str, ...]) -> dict:
     """Per-symbol FD enrichment for the Fundamentals view.
@@ -310,10 +325,13 @@ DESIGN_HTML = _static_text("shell.html")
 APP_JS = _static_text("app.js")
 
 
-def build_html(payload: dict, initial_view: str = "portfolio", checked_at: str | None = None) -> str:
+def build_html(payload: dict, initial_view: str = "portfolio", checked_at: str | None = None,
+               prices_pending: bool = False) -> str:
     # Escape "<" so an external news title containing "</script>" cannot break
     # out of the inline <script> block (json.dumps leaves "<" untouched).
-    data_json = json.dumps({**payload, "initialView": initial_view, "checkedAt": checked_at}).replace("<", "\\u003c")
+    data_json = json.dumps({
+        **payload, "initialView": initial_view, "checkedAt": checked_at, "pricesPending": prices_pending,
+    }).replace("<", "\\u003c")
     return (
         DESIGN_HTML
         .replace("__CSS__", DESIGN_CSS)
@@ -373,7 +391,7 @@ else:
     initial_view = view if view in FRAME_VIEWS else FRAME_VIEWS[0]
     # Hidden control: the in-iframe refresh icon clicks this (via the parent DOM)
     # to trigger a soft websocket rerun with fresh data — no full page reload.
-    # The rerun itself is the refresh: build_payload() compares the database
+    # The rerun itself is the refresh: payload_cache() compares the database
     # with what it holds and rebuilds only when something changed.
     if st.button("refresh", key="bg_refresh"):
         # Identical HTML is not re-mounted by Streamlit, so an unchanged payload
@@ -404,7 +422,7 @@ else:
         with skeleton_slot:
             st.iframe(SKELETON_HTML, height=1180)
     try:
-        payload = build_payload()
+        found = payload_cache().read()
     except Exception as exc:
         if skeleton_slot is not None:
             skeleton_slot.empty()
@@ -415,4 +433,10 @@ else:
     st.session_state["_painted"] = True
     # height is the no-JS fallback only: app.js resizes its own iframe to the
     # parent viewport (fitViewport) so the 100vh shell owns exactly one screen.
-    st.iframe(build_html(payload, initial_view, st.session_state.get("_checked_at")), height=1180)
+    st.iframe(
+        build_html(found.payload, initial_view, st.session_state.get("_checked_at"), found.pending),
+        height=1180,
+    )
+    if found.pending:
+        # After the frame, so its place on the page does not move.
+        _redraw_when_replaced(found.version)

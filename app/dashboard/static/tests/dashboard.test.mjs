@@ -78,6 +78,22 @@ test('soft refresh clicks the hidden Streamlit button and the next mount restore
   } finally { page.close(); }
 });
 
+test('a page drawn while new prices are prepared says so, and the redraw keeps the pane', () => {
+  const parent = makeParent();
+  const toast = (p) => $(p, '.toast').textContent;
+  const waiting = mount({ ...demo(), pricesPending: true }, { parent });
+  assert.match(toast(waiting), /New prices are loading/);
+  click(waiting.window, $(waiting, '.nav a[data-view="stats"]'));
+  waiting.close();
+  // The server redraws by itself: no click, so nothing stashed the pane.
+  const landed = mount(demo(), { parent });
+  try {
+    assert.match(toast(landed), /Updated just now/);
+    assert.equal($(landed, '.view.is-active').dataset.viewPane, 'stats');
+    assert.deepEqual(landed.errors, []);
+  } finally { landed.close(); }
+});
+
 test('refresh falls back to a hard navigation when Streamlit’s button is absent', () => {
   const parent = makeParent({ refreshButton: false });
   withPage(demo(), { parent }, (page) => {
