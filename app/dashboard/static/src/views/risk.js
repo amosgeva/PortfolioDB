@@ -31,7 +31,7 @@ export function renderRisk() {
     return;
   }
   const bench = app.cfg.benchmarkLabel;
-  setText($('#risk-sub'), R.days + ' trading days · ' + bench + ' benchmark · current positions over historical closes');
+  setText($('#risk-sub'), R.days + ' trading days · ' + bench + ' benchmark · current positions over historical closes · weights exclude cash');
   const p = R.portfolio || {}, conc = R.concentration || {};
   setHTML(stats, html`${tile('Beta vs ' + bench, fx(p.beta, 2))}${tile('Volatility (ann.)', fx(p.vol, 1, '%'))}${tile('Sharpe (1Y)', fx(p.sharpe, 2), p.sharpe != null ? (p.sharpe >= 1 ? 'up' : p.sharpe < 0 ? 'down' : '') : '')}${tile('Max drawdown', p.maxDD != null ? '−' + p.maxDD.toFixed(1) + '%' : '—', 'down')}${tile('Top position', conc.top1 ? conc.top1.sym + ' ' + conc.top1.pct.toFixed(1) + '%' : '—')}${tile('Top-3 weight', fx(conc.top3Pct, 1, '%'))}`);
   setHTML(tbl, html`${(R.perSymbol || []).map((r) => html`<tr data-sym="${r.sym}"><td>${symOpenBtn(r.sym, html`<b>${r.sym}</b>`)}</td><td class="num">${fx(r.weight, 1, '%')}</td><td class="num">${fx(r.beta, 2)}</td><td class="num">${fx(r.vol, 1, '%')}</td><td class="num">${fx(r.sharpe, 2)}</td></tr>`)}`);

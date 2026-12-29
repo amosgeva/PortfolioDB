@@ -16,6 +16,25 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A fund no longer shows company figures.** An ETF missing from a short
+  built-in list was treated as a company, and the vendor files a fund's numbers
+  under the trust that runs it, so the page could show a P/E and revenue that
+  are not the fund's. The recorded asset type now decides, on the Fundamentals
+  view, in the weekly report and in the MCP tools, which return nothing for a
+  fund. The enrichment job buys only news for one. Rows already stored are
+  kept and not read.
+- **Data Health is readable when the dashboard and the system use different
+  themes.** Its four figures, captions and status banner took their colour from
+  the system setting: near-white text on a light page.
+- **The daily summary names what moved the total.** On a down day it could say
+  "led by" the biggest riser. It now names the holding that pulled hardest in
+  the direction the total went.
+- **Values and weights say whether cash is in them.** The value chart, the risk
+  weights and Data Health leave cash out; Allocation by position includes it.
+  No figure changed.
+
 ## [1.11.0] — 2026-12-29
 
 ### Added

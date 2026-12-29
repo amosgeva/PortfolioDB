@@ -601,14 +601,9 @@ def _upcoming_events(conn, held_syms, watch_syms, today) -> tuple[list[dict], st
 
 def _fund_symbols(instr_attr_rows, syms) -> list[str]:
     """Symbols that are funds (ETFs and the like), for outbound research links
-    that differ by asset type. An instrument whose asset_type is anything but
-    'stock' is a fund, as is a symbol on the Financial Datasets ETF list; a
-    symbol with neither on record is treated as a stock."""
-    typed = {r["symbol"]: str(r.get("asset_type") or "").strip().lower() for r in instr_attr_rows}
-    return sorted(
-        s for s in syms
-        if s in fd_store.ETF_SYMBOLS or typed.get(s, "stock") not in ("", "stock")
-    )
+    that differ by asset type. The rule is fd_store.is_fund."""
+    typed = {r["symbol"]: r.get("asset_type") for r in instr_attr_rows}
+    return sorted(s for s in syms if fd_store.is_fund(s, typed.get(s)))
 
 
 def _realized_by_symbol(fifo) -> list[dict]:
@@ -1152,11 +1147,13 @@ def build_payload_data(conn, fundamentals_loader) -> dict:
 def build_fundamentals(conn, universe: tuple[str, ...]) -> dict:
     """Per-symbol Financial Datasets enrichment for the Fundamentals view.
 
-    ETFs carry news only (no fundamentals) and are flagged accordingly.
+    A fund has no company figures (fd_store.is_fund) and is flagged instead,
+    also when some are stored from before it was recognised as one.
     """
     out: dict[str, dict] = {}
+    funds = fd_store.fund_symbols(conn, universe)
     for sym in universe:
-        is_etf = sym in fd_store.ETF_SYMBOLS
+        is_etf = sym in funds
         facts = fd_store.latest_facts(conn, sym) or {}
         entry = {
             "name": facts.get("name") or sym,

@@ -20,8 +20,8 @@ def register(mcp: FastMCP) -> None:
     def get_company_facts(symbol: str) -> dict[str, Any] | None:
         """Profile fields from fd_company_facts (name, sector, industry, exchange, …).
 
-        Returns None for ETFs (Financial Datasets does not carry fundamentals
-        for them — only news) and for symbols that haven't been enriched yet.
+        Returns None for ETFs and other funds (they have no company
+        fundamentals, only news) and for symbols that haven't been enriched yet.
         """
         return fundamentals_service.company_facts(symbol)
 

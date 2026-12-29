@@ -49,6 +49,15 @@ def test_tokens_come_from_the_shared_tokens_file():
         assert line in app_css
 
 
+def test_text_streamlit_colours_from_the_os_theme_follows_the_dashboards():
+    # Data Health's figures were near-white on white with the dashboard on light
+    # and the OS on dark: Streamlit's own colour, which no rule here replaced.
+    css = m2.page_css("health")
+    for part in ("stMetricValue", "stMetricLabel", "stCaptionContainer", "stTooltipIcon"):
+        assert re.search(r'\[data-testid="' + part + r'"\][^{]*\{[^}]*color:var\(--(fg|muted)\)!important', css), part
+    assert re.search(r'html:not\(\[data-theme="dark"\]\) \[data-testid="stAlert"\] :is\(p,li\)\{color:var\(--fg\)!important', css)
+
+
 def test_page_css_carries_the_token_blocks_and_every_token_it_uses():
     css = m2.page_css("manage")
     assert m2.design_tokens_css() in css

@@ -84,9 +84,12 @@ export function narrative() {
   else parts.push((dc > 0 ? 'Up ' : 'Down ') + F.money(Math.abs(dc)) + ' (' + F.pct(k.dayChangePct) + ') today');
   const rs = holdingRows();
   if (k.dayChangePct != null && rs.length && Math.abs(dc) >= 0.005) {
-    const top = item(rs.slice().sort((a, b) => Math.abs(b.day * b.qty) - Math.abs(a.day * a.qty)), 0);
-    if (top && Math.abs(top.day * top.qty) > 0.005) {
-      parts.push((top.day * top.qty >= 0 ? 'led by ' : 'dragged by ') + top.sym + ' ' + F.pct(top.dayPct));
+    // The holding that moved the total most in the direction it went: on a down
+    // day the biggest riser explains nothing, however large.
+    const dir = Math.sign(dc), pull = (r) => r.day * r.qty * dir;
+    const top = item(rs.slice().sort((a, b) => pull(b) - pull(a)), 0);
+    if (top && pull(top) > 0.005) {
+      parts.push((dir > 0 ? 'led by ' : 'dragged by ') + top.sym + ' ' + F.pct(top.dayPct));
     }
   }
   let mtd = null;
@@ -105,7 +108,7 @@ function sparkWindowLabel(series, up) {
   const p = item(series, 0) ? ((item(series, series.length - 1) - item(series, 0)) / item(series, 0)) * 100 : 0;
   const el = document.createElement('div');
   el.className = 'kpi__spark-label';
-  el.appendChild(document.createTextNode('past month '));
+  el.appendChild(document.createTextNode('positions, past month '));
   const val = document.createElement('span');
   val.className = up ? 'up' : 'down';
   val.textContent = F.pct(p);

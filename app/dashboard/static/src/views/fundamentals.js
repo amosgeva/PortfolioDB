@@ -89,7 +89,7 @@ export function renderFundamentals() {
   if (upcoming) out.push(upcoming);
 
   if (fd.isEtf) {
-    out.push(html`<section class="card" style="margin-top:20px"><div class="card__bd"><div class="empty">${sym} is an ETF / fund — Financial Datasets carries news only (see Alerts &amp; News), no fundamentals.</div></div></section>`);
+    out.push(html`<section class="card" style="margin-top:20px"><div class="card__bd"><div class="empty">${sym} is an ETF / fund, so it has no company figures. Its news is under Alerts &amp; News.</div></div></section>`);
     setHTML(host, html`${out}`);
     return;
   }

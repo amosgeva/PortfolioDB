@@ -368,7 +368,7 @@ def _fundamentals_brief(symbol: str) -> str:
             for n in news
         )
         return (
-            f"{sym} is an ETF. Financial Datasets does not carry fundamentals for ETFs — only news.\n\n"
+            f"{sym} is an ETF / fund, so it has no company fundamentals — only news.\n\n"
             f"## Recent news ({len(news)})\n"
             f"{news_lines or '_none on file_'}\n"
         )

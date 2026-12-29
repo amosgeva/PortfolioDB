@@ -28,9 +28,8 @@ BASE_URL = "https://api.financialdatasets.ai"
 CACHE_DIR = Path(__file__).resolve().parent.parent / "cache" / "financialdatasets"
 
 # ETFs / funds do not have company financial statements in the same useful way.
-# Single source of truth lives in fd_store; aliased here so section/billing logic
-# and the read/display layer never drift apart.
-ETF_SYMBOLS = fd_store.ETF_SYMBOLS
+# The rule lives in fd_store.is_fund, so section/billing logic and the
+# read/display layer never drift apart.
 
 # Pricing from https://financialdatasets.ai/pricing pay-as-you-go table.
 COSTS = {
@@ -211,14 +210,34 @@ def request_json(api_key: str, section: str, symbol: str) -> dict[str, Any]:
     return last_err
 
 
-def sections_for(symbol: str, profile: str = "weekly", top_movers: set[str] | None = None) -> list[str]:
+def funds_from_db(symbols: list[str]) -> set[str]:
+    """Which symbols are funds, so no company data is bought for them. Without
+    a database (--symbols with --no-persist) only the built-in list is known."""
+    try:
+        conn = connect(load_config())
+        try:
+            return fd_store.fund_symbols(conn, symbols)
+        finally:
+            conn.close()
+    except Exception as exc:
+        print(f"⚠️ fund types unavailable, using the built-in ETF list: {exc}")
+        return {s for s in symbols if fd_store.is_fund(s, None)}
+
+
+def sections_for(
+    symbol: str,
+    profile: str = "weekly",
+    top_movers: set[str] | None = None,
+    funds: set[str] | None = None,
+) -> list[str]:
     symbol = symbol.upper()
+    is_fund = fd_store.is_fund(symbol, None) or symbol in (funds or set())
     if profile == "daily-light":
-        sections: list[str] = [] if symbol in ETF_SYMBOLS else list(DAILY_LIGHT_EQUITY_SECTIONS)
+        sections: list[str] = [] if is_fund else list(DAILY_LIGHT_EQUITY_SECTIONS)
         if top_movers and symbol in top_movers:
             sections.extend(DAILY_LIGHT_TOP_MOVER_SECTIONS)
         return sections
-    return DEFAULT_ETF_SECTIONS if symbol in ETF_SYMBOLS else DEFAULT_EQUITY_SECTIONS
+    return DEFAULT_ETF_SECTIONS if is_fund else DEFAULT_EQUITY_SECTIONS
 
 
 def build_plan(
@@ -227,11 +246,12 @@ def build_plan(
     force_refresh: bool = False,
     max_cost: float | None = None,
     top_movers: set[str] | None = None,
+    funds: set[str] | None = None,
 ) -> tuple[float, list[tuple[str, str, float, str]]]:
     rows = []
     total = 0.0
     for sym in symbols:
-        for section in sections_for(sym, profile=profile, top_movers=top_movers):
+        for section in sections_for(sym, profile=profile, top_movers=top_movers, funds=funds):
             _payload, fresh = read_cache(sym, section)
             status = "cached" if fresh and not force_refresh else "billable"
             cost = 0.0 if status == "cached" else COSTS.get(section, 0.0)
@@ -368,12 +388,14 @@ def main() -> int:
         symbols = symbols[: args.max_symbols]
 
     top_movers = set(top_movers_from_db(args.top_movers)) if args.profile == "daily-light" and args.top_movers else set()
+    funds = funds_from_db(symbols)
     estimated, cost_rows = build_plan(
         symbols,
         profile=args.profile,
         force_refresh=args.force_refresh,
         max_cost=args.max_cost,
         top_movers=top_movers,
+        funds=funds,
     )
     if args.dry_run_cost:
         billable = sum(1 for _s, _sec, c, status in cost_rows if status == "billable")
@@ -430,7 +452,7 @@ def main() -> int:
     try:
         for sym in symbols:
             fetched[sym] = {}
-            for section in sections_for(sym, profile=args.profile, top_movers=top_movers):
+            for section in sections_for(sym, profile=args.profile, top_movers=top_movers, funds=funds):
                 planned_cost, planned_status = planned.get((sym, section), (0.0, "skipped-budget"))
                 if planned_status == "skipped-budget":
                     # A deliberate cap, not a failure — excluded from the counts

@@ -23,6 +23,27 @@ log = logging.getLogger(__name__)
 
 ETF_SYMBOLS = {"GLD", "IAU", "VOO", "QQQ", "SPY", "XLE", "XLK", "IWM", "TLT", "IBIT", "EZBC", "IEFA", "UFO"}
 
+
+def is_fund(symbol: str, asset_type: Any) -> bool:
+    """Whether a symbol is a fund (an ETF or the like) rather than a company.
+
+    The list above covers a symbol not enriched yet; for the rest the recorded
+    ``instruments.asset_type`` decides: anything but 'stock' is a fund. The
+    vendor does return company figures for some funds, but under the filer's
+    number, which belongs to the trust that runs the fund and not to the fund,
+    so they are neither fetched nor shown.
+    """
+    kind = str(asset_type or "").strip().lower()
+    return symbol.upper() in ETF_SYMBOLS or kind not in ("", "stock")
+
+
+def fund_symbols(conn, symbols: Iterable[str]) -> set[str]:
+    """Which of ``symbols`` are funds, by :func:`is_fund`."""
+    syms = [s.upper() for s in symbols]
+    rows = _fetch_all(conn, "SELECT symbol, asset_type FROM instruments WHERE symbol = ANY(%s)", (syms,))
+    typed = {r["symbol"]: r["asset_type"] for r in rows}
+    return {s for s in syms if is_fund(s, typed.get(s))}
+
 STATEMENT_KEYS = {
     "income_statement": "income_statements",
     "balance_sheet": "balance_sheets",

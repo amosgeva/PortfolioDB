@@ -123,7 +123,7 @@ def _run(monkeypatch, capsys, lots, cash=(), prices=None):
         raise AssertionError(f"unexpected query: {sql_one}")
 
     no_fd = SimpleNamespace(
-        ETF_SYMBOLS=set(),
+        fund_symbols=lambda conn, syms: set(),
         latest_facts=lambda conn, sym: None, latest_metrics=lambda conn, sym: None,
         recent_financials=lambda conn, sym, kind, limit=1: [],
         recent_earnings=lambda conn, sym, limit=1: [], recent_filings=lambda conn, sym, limit=20: [],

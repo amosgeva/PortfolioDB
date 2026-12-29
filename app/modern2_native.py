@@ -259,9 +259,15 @@ html,body,[data-testid="stAppViewContainer"]{background:var(--bg)!important;font
 /* dataframes + chat */
 [data-testid="stDataFrame"]{border-radius:var(--r);overflow:hidden;border:1px solid var(--border)}
 [data-testid="stChatMessage"]{background:var(--surface);border:1px solid var(--border);border-radius:var(--r)}
-hr{border-color:var(--border)}
+hr{border-color:var(--border)!important}
 .stMarkdown li{color:var(--fg-soft)}
 [data-testid="stCaptionContainer"] p,.stMarkdown small{color:var(--muted)!important}
+/* Text Streamlit colours from its own theme, which follows the OS setting: with
+   the dashboard on the other theme it was near-white on white, or dark on dark. */
+[data-testid="stCaptionContainer"]{color:var(--muted)!important;opacity:1!important}
+[data-testid="stMetricLabel"],[data-testid="stMetricLabel"] p{color:var(--muted)!important}
+[data-testid="stMetricValue"]{color:var(--fg)!important}
+[data-testid="stTooltipIcon"] svg{color:var(--muted)!important;stroke:var(--muted)!important}
 .stMarkdown code,[data-testid="stMarkdownContainer"] code{
   background:var(--surface-3)!important;color:var(--fg-soft)!important;font-family:var(--mono);
   border-radius:var(--r-sm);padding:1px 5px}
@@ -293,6 +299,11 @@ hr{border-color:var(--border)}
 [data-testid="stChatInputSubmitButton"]{background:transparent!important;color:var(--muted)!important}
 /* alerts (info/success/warning/error): re-tint for dark so they don't glare */
 [data-testid="stAlert"]{border-radius:var(--r)}
+html:not([data-theme="dark"]) [data-testid="stAlert"]>div{background:var(--accent-soft)!important}
+html:not([data-theme="dark"]) [data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"])>div{background:var(--up-soft)!important}
+html:not([data-theme="dark"]) [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"])>div{background:var(--warn-soft)!important}
+html:not([data-theme="dark"]) [data-testid="stAlert"]:has([data-testid="stAlertContentError"])>div{background:var(--down-soft)!important}
+html:not([data-theme="dark"]) [data-testid="stAlert"] :is(p,li){color:var(--fg)!important}
 html[data-theme="dark"] [data-testid="stAlert"]{background:var(--surface-2)!important;color:var(--fg)!important}
 html[data-theme="dark"] [data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]){background:oklch(28% 0.05 250 / .6)!important}
 html[data-theme="dark"] [data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]){background:oklch(28% 0.06 152 / .6)!important}
@@ -1573,7 +1584,7 @@ def _health_table_html(symbols) -> str:
     """
     head = (
         "<thead><tr><th>Symbol</th><th>Status</th><th>Held</th>"
-        "<th>Weight</th><th>Market value</th><th>Issues</th></tr></thead>"
+        "<th>Weight ex-cash</th><th>Market value</th><th>Issues</th></tr></thead>"
     )
     rows = []
     for s in symbols:

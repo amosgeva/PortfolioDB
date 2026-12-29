@@ -6,9 +6,10 @@ tools — that would conflate ingestion with serving. If a symbol has no
 fundamentals on file, the tool returns null/empty and the caller can
 re-run the enrichment job.
 
-ETFs (fd_store.ETF_SYMBOLS) have no fundamentals, only news. The tools
-surface that distinction so an agent doesn't waste cycles asking for P/E
-on GLD.
+Funds (fd_store.is_fund: the built-in ETF list, or an instrument whose
+asset_type is not 'stock') have no fundamentals, only news. Rows stored for one
+before it was recognised belong to the trust that runs it, so every
+company-level read returns nothing for a fund.
 """
 
 from __future__ import annotations
@@ -50,7 +51,14 @@ _LINE_ITEM_KEY = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
 def is_etf(symbol: str) -> bool:
-    return symbol.upper() in fd_store.ETF_SYMBOLS
+    if fd_store.is_fund(symbol, None):
+        return True
+    with get_conn() as conn:
+        return _is_fund(conn, symbol.upper())
+
+
+def _is_fund(conn, sym: str) -> bool:
+    return sym in fd_store.fund_symbols(conn, [sym])
 
 
 # ────────────────────────── single-symbol reads ──────────────────────────
@@ -59,14 +67,14 @@ def is_etf(symbol: str) -> bool:
 def company_facts(symbol: str) -> dict[str, Any] | None:
     sym = symbol.upper()
     with get_conn() as conn:
-        row = fd_store.latest_facts(conn, sym)
+        row = None if _is_fund(conn, sym) else fd_store.latest_facts(conn, sym)
     return _vendor(row, "facts")
 
 
 def financial_metrics(symbol: str) -> dict[str, Any] | None:
     sym = symbol.upper()
     with get_conn() as conn:
-        row = fd_store.latest_metrics(conn, sym)
+        row = None if _is_fund(conn, sym) else fd_store.latest_metrics(conn, sym)
     return _vendor(row, "metrics")
 
 
@@ -83,7 +91,7 @@ def financial_statements(
     common.check_limit("limit", limit, MAX_ROWS)
     sym = symbol.upper()
     with get_conn() as conn:
-        rows = fd_store.recent_financials(conn, sym, statement_type, limit=limit)
+        rows = [] if _is_fund(conn, sym) else fd_store.recent_financials(conn, sym, statement_type, limit=limit)
     return [_statement(r) for r in rows]
 
 
@@ -91,7 +99,7 @@ def earnings_history(symbol: str, limit: int = 4) -> list[dict[str, Any]]:
     common.check_limit("limit", limit, MAX_ROWS)
     sym = symbol.upper()
     with get_conn() as conn:
-        rows = fd_store.recent_earnings(conn, sym, limit=limit)
+        rows = [] if _is_fund(conn, sym) else fd_store.recent_earnings(conn, sym, limit=limit)
     return [_vendor(r, "earnings") for r in rows]
 
 
@@ -99,7 +107,7 @@ def filings(symbol: str, limit: int = 10) -> list[dict[str, Any]]:
     common.check_limit("limit", limit, MAX_ROWS)
     sym = symbol.upper()
     with get_conn() as conn:
-        rows = fd_store.recent_filings(conn, sym, limit=limit)
+        rows = [] if _is_fund(conn, sym) else fd_store.recent_filings(conn, sym, limit=limit)
     return [_vendor(r, "filings") for r in rows]
 
 
@@ -107,7 +115,7 @@ def insider_trades(symbol: str, limit: int = 15) -> list[dict[str, Any]]:
     common.check_limit("limit", limit, MAX_ROWS)
     sym = symbol.upper()
     with get_conn() as conn:
-        rows = fd_store.recent_insiders(conn, sym, limit=limit)
+        rows = [] if _is_fund(conn, sym) else fd_store.recent_insiders(conn, sym, limit=limit)
     return [_vendor(r, "insiders") for r in rows]
 
 
@@ -115,7 +123,7 @@ def top_holders(symbol: str, limit: int = 10) -> list[dict[str, Any]]:
     common.check_limit("limit", limit, MAX_ROWS)
     sym = symbol.upper()
     with get_conn() as conn:
-        rows = fd_store.top_holders(conn, sym, limit=limit)
+        rows = [] if _is_fund(conn, sym) else fd_store.top_holders(conn, sym, limit=limit)
     return [_vendor(r, "ownership") for r in rows]
 
 
