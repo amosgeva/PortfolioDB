@@ -4,8 +4,40 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
 
-def test_is_etf_recognizes_known_etfs():
+
+@pytest.fixture(autouse=True)
+def _fund_types(monkeypatch):
+    """instruments.asset_type as these tests see it: SCHD is a fund that is not
+    on the built-in list, everything else a stock."""
+    import fd_store
+    monkeypatch.setattr(fd_store, "fund_symbols", lambda conn, syms: {s for s in syms if s in ("SCHD", "GLD")})
+
+
+def test_a_fund_returns_no_company_data_even_when_rows_are_stored(env_token, fake_db, monkeypatch):
+    # The vendor files a fund's figures under the trust that runs it.
+    from app.mcp.services import fundamentals
+    import fd_store
+    row = {"symbol": "X", "pe_ratio": 40.5, "revenue": 1}
+    monkeypatch.setattr(fd_store, "latest_facts", lambda conn, sym: dict(row))
+    monkeypatch.setattr(fd_store, "latest_metrics", lambda conn, sym: dict(row))
+    monkeypatch.setattr(fd_store, "recent_financials", lambda conn, sym, kind, limit=4: [dict(row)])
+    for name in ("recent_earnings", "recent_filings", "recent_insiders", "top_holders"):
+        monkeypatch.setattr(fd_store, name, lambda conn, sym, limit=4: [dict(row)])
+
+    def reads(sym):
+        return [
+            fundamentals.company_facts(sym), fundamentals.financial_metrics(sym),
+            fundamentals.financial_statements(sym, "income_statement"), fundamentals.earnings_history(sym),
+            fundamentals.filings(sym), fundamentals.insider_trades(sym), fundamentals.top_holders(sym),
+        ]
+    assert fundamentals.is_etf("schd")
+    assert not any(reads("schd"))
+    assert all(reads("NVDA"))
+
+
+def test_is_etf_recognizes_known_etfs(env_token, fake_db):
     from app.mcp.services import fundamentals
     assert fundamentals.is_etf("GLD")
     assert fundamentals.is_etf("voo")  # case-insensitive
@@ -41,7 +73,6 @@ def test_company_facts_scrubs_dates_and_decimals(env_token, fake_db, monkeypatch
 
 
 def test_financial_statements_rejects_bad_type(env_token):
-    import pytest
     from app.mcp.services import fundamentals
     with pytest.raises(ValueError):
         fundamentals.financial_statements("NVDA", "owner_earnings")

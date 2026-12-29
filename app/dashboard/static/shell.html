@@ -90,7 +90,7 @@ try{var _t=localStorage.getItem('pdb_theme')||
         </section>
         <section class="row2" id="pv-row">
           <div class="card" data-fold>
-            <div class="card__hd"><h2>Portfolio value</h2><span class="sub">snapshot history</span>
+            <div class="card__hd"><h2>Portfolio value</h2><span class="sub">positions only, without cash</span>
               <span style="margin-left:auto;display:flex;gap:6px" id="pv-chips">
                 <button class="chip is-active" data-range="1D">1D</button>
                 <button class="chip" data-range="1W">1W</button>
@@ -112,7 +112,7 @@ try{var _t=localStorage.getItem('pdb_theme')||
                 <button class="chip is-active" data-mode="donut">Donut</button>
                 <button class="chip" data-mode="map">Map</button>
               </span>
-            </span></div><div class="card__bd"><div id="alloc"></div></div></div>
+            </span></div><div class="card__bd"><div id="alloc"></div><p id="alloc-sub" style="margin:12px 0 0;font-size:var(--fs-meta);color:var(--muted)"></p></div></div>
         </section>
         <section class="row2" id="attr-row">
           <div class="card">
@@ -135,7 +135,7 @@ try{var _t=localStorage.getItem('pdb_theme')||
             <div class="stat-row" id="risk-stats" style="flex-wrap:wrap"></div>
             <div class="row2" style="margin-bottom:0">
               <div class="tbl-wrap"><table class="tbl"><thead><tr>
-                <th style="text-align:left">Symbol</th><th>Weight</th><th>Beta</th><th>Vol (ann.)</th><th>Sharpe</th>
+                <th style="text-align:left">Symbol</th><th>Weight ex-cash</th><th>Beta</th><th>Vol (ann.)</th><th>Sharpe</th>
               </tr></thead><tbody id="risk-tbl"></tbody></table></div>
               <div id="risk-corr"></div>
             </div>

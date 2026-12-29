@@ -97,6 +97,7 @@ function treemapHTML(slices, total) {
 export function renderAlloc() {
   const host = $('#alloc');
   if (!host) return;
+  setText($('#alloc-sub'), allocDim === 'position' ? 'Share of total value, cash included' : 'Share of positions, without cash');
   let slices, total;
   if (allocDim === 'position') {
     const rs = holdingRows().slice().sort((a, b) => b.mktVal - a.mktVal);

@@ -49,9 +49,10 @@ when interpreting numbers or composing analyses.
 - **"Δ Last snapshot"** is current value vs the second-most-recent snapshot.
 
 ## ETFs and fundamentals
-- These symbols are treated as ETFs (no FD fundamentals — only news):
-  `GLD, IAU, VOO, QQQ, SPY, XLE, XLK, IWM, TLT, IBIT, EZBC`.
-  See `fd_store.ETF_SYMBOLS`.
+- A fund has no company fundamentals, only news: the tools return null or an
+  empty list for it. A symbol is a fund when `instruments.asset_type` is not
+  `stock`, or when it is on the built-in list for symbols not enriched yet.
+  See `fd_store.is_fund`.
 - All Financial Datasets enrichment lives in `fd_*` tables. Each row carries
   `fetched_at`; the full API payload is kept in a `raw` JSONB column, which
   the tools do not return (vendor text is returned as untrusted_text).

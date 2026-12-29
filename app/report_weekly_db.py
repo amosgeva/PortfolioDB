@@ -502,10 +502,9 @@ def main():
 
 def _print_fundamental_context(conn, current_rows, week_start_date, end_date) -> None:
     """Per-symbol enrichment block, reading fd_store. No API calls."""
-    held_equities = [
-        sym for sym, *_ in current_rows
-        if sym not in fd_store.ETF_SYMBOLS
-    ]
+    held = [sym for sym, *_ in current_rows]
+    funds = fd_store.fund_symbols(conn, held)
+    held_equities = [sym for sym in held if sym not in funds]
     if not held_equities:
         return
 

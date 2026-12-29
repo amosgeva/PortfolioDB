@@ -1897,9 +1897,10 @@
     else parts.push((dc > 0 ? "Up " : "Down ") + money(Math.abs(dc)) + " (" + pct(k.dayChangePct) + ") today");
     const rs = holdingRows();
     if (k.dayChangePct != null && rs.length && Math.abs(dc) >= 5e-3) {
-      const top = item(rs.slice().sort((a, b) => Math.abs(b.day * b.qty) - Math.abs(a.day * a.qty)), 0);
-      if (top && Math.abs(top.day * top.qty) > 5e-3) {
-        parts.push((top.day * top.qty >= 0 ? "led by " : "dragged by ") + top.sym + " " + pct(top.dayPct));
+      const dir = Math.sign(dc), pull = (r) => r.day * r.qty * dir;
+      const top = item(rs.slice().sort((a, b) => pull(b) - pull(a)), 0);
+      if (top && pull(top) > 5e-3) {
+        parts.push((dir > 0 ? "led by " : "dragged by ") + top.sym + " " + pct(top.dayPct));
       }
     }
     let mtd = null;
@@ -1917,7 +1918,7 @@
     const p = item(series, 0) ? (item(series, series.length - 1) - item(series, 0)) / item(series, 0) * 100 : 0;
     const el3 = document.createElement("div");
     el3.className = "kpi__spark-label";
-    el3.appendChild(document.createTextNode("past month "));
+    el3.appendChild(document.createTextNode("positions, past month "));
     const val = document.createElement("span");
     val.className = up ? "up" : "down";
     val.textContent = pct(p);
@@ -2966,6 +2967,7 @@
   function renderAlloc() {
     const host = $("#alloc");
     if (!host) return;
+    setText($("#alloc-sub"), allocDim === "position" ? "Share of total value, cash included" : "Share of positions, without cash");
     let slices, total;
     if (allocDim === "position") {
       const rs = holdingRows().slice().sort((a, b) => b.mktVal - a.mktVal);
@@ -3204,7 +3206,7 @@
       return;
     }
     const bench = app.cfg.benchmarkLabel;
-    setText($("#risk-sub"), R.days + " trading days · " + bench + " benchmark · current positions over historical closes");
+    setText($("#risk-sub"), R.days + " trading days · " + bench + " benchmark · current positions over historical closes · weights exclude cash");
     const p = R.portfolio || {}, conc = R.concentration || {};
     setHTML(stats, html`${tile("Beta vs " + bench, fx(p.beta, 2))}${tile("Volatility (ann.)", fx(p.vol, 1, "%"))}${tile("Sharpe (1Y)", fx(p.sharpe, 2), p.sharpe != null ? p.sharpe >= 1 ? "up" : p.sharpe < 0 ? "down" : "" : "")}${tile("Max drawdown", p.maxDD != null ? "−" + p.maxDD.toFixed(1) + "%" : "—", "down")}${tile("Top position", conc.top1 ? conc.top1.sym + " " + conc.top1.pct.toFixed(1) + "%" : "—")}${tile("Top-3 weight", fx(conc.top3Pct, 1, "%"))}`);
     setHTML(tbl, html`${(R.perSymbol || []).map((r) => html`<tr data-sym="${r.sym}"><td>${symOpenBtn(r.sym, html`<b>${r.sym}</b>`)}</td><td class="num">${fx(r.weight, 1, "%")}</td><td class="num">${fx(r.beta, 2)}</td><td class="num">${fx(r.vol, 1, "%")}</td><td class="num">${fx(r.sharpe, 2)}</td></tr>`)}`);
@@ -3650,7 +3652,7 @@
     const upcoming = upcomingCard(sym);
     if (upcoming) out.push(upcoming);
     if (fd.isEtf) {
-      out.push(html`<section class="card" style="margin-top:20px"><div class="card__bd"><div class="empty">${sym} is an ETF / fund — Financial Datasets carries news only (see Alerts &amp; News), no fundamentals.</div></div></section>`);
+      out.push(html`<section class="card" style="margin-top:20px"><div class="card__bd"><div class="empty">${sym} is an ETF / fund, so it has no company figures. Its news is under Alerts &amp; News.</div></div></section>`);
       setHTML(host, html`${out}`);
       return;
     }
