@@ -174,7 +174,8 @@ test('the theme toggle themes the frame, the page behind it and the native pages
   // system setting: a dark table on a light page, or the reverse.
   const grid = page.locator('[data-testid="stDataFrame"] canvas').first();
   await expect.poll(() => grid.evaluate((c) => {
-    const [r, g, b] = c.getContext('2d').getImageData(6, 60, 1, 1).data;
+    const [r, g, b, alpha] = c.getContext('2d').getImageData(6, 60, 1, 1).data;
+    if (alpha === 0) return 'not painted yet';
     return r + g + b > 384 ? 'light' : 'dark';
   }), 'the lots table is not in the dashboard theme').toBe(after);
   await check('theme, then native page');
