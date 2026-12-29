@@ -205,7 +205,8 @@ def test_a_price_backfill_and_a_run_are_seen(conn):
     before = pc.read_fingerprint(conn)
     _do(conn, "INSERT INTO price_snapshots(symbol, ts, last_price) VALUES ('AAA', '2025-06-01', 9)")
     after = pc.read_fingerprint(conn)
-    assert after.prices != before.prices and after.ledger == before.ledger
+    assert after.prices != before.prices
+    assert after.ledger == before.ledger
     _do(conn, "INSERT INTO snapshot_runs(id, ts_start, status) VALUES (1, now(), 'running')")
     assert pc.read_fingerprint(conn).collecting
     _do(conn, "UPDATE snapshot_runs SET status = 'ok'")
