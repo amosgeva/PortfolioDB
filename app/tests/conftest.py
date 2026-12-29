@@ -34,6 +34,9 @@ if str(_APP_DIR) not in sys.path:
 # Forced, not setdefault: an exported PORTFOLIODB_TZ must not change results.
 os.environ["PORTFOLIODB_TZ"] = "Asia/Jerusalem"
 
+# No background thread rebuilding the dashboard payload behind a test.
+os.environ["PORTFOLIODB_DASHBOARD_PREBUILD"] = "0"
+
 import settings  # noqa: E402  — must follow the sys.path fix above
 
 settings.TTL_SECONDS = float("inf")

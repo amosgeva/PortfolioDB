@@ -26,6 +26,17 @@ needs a schema step says so under **Upgrading**.
   is bound to xAI's origin: an `LLM_BASE_URL` pointing elsewhere gets only
   `LLM_API_KEY`. No schema change and nothing to do on upgrade.
 
+### Changed
+
+- **The dashboard's Refresh no longer rebuilds everything on every click.** The
+  page data is rebuilt when the database changed, in the background where
+  possible, and is still never more than 120 seconds old. Every load compares
+  the tables it is built from first, so a trade, a correction or a backfill
+  shows at once. Prices from a collector run in progress appear when the run
+  ends. `PORTFOLIODB_DASHBOARD_PREBUILD=0` turns the background work off.
+- **The previous-close and second-latest price queries no longer sort the whole
+  price table.** Same rows, no change to any figure. No schema change.
+
 ### Security
 
 - **The six supercronic `.trivyignore` entries are gone.** They covered the Go
