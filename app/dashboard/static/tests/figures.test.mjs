@@ -17,25 +17,25 @@ function twoHoldings(rise, fall) {
   return (p) => {
     const [up, down] = p.holdings.map((h) => h.sym);
     p.holdings = p.holdings.slice(0, 2).map((h) => ({ ...h, qty: 1 }));
-    Object.assign(p.stocks[up], { day: rise, dayPct: 3.51 });
-    Object.assign(p.stocks[down], { day: -fall, dayPct: -1.18 });
+    Object.assign(p.stocks[up], { day: rise, dayPct: 2.5 });
+    Object.assign(p.stocks[down], { day: -fall, dayPct: -1.5 });
     p.kpi.dayChange = rise - fall;
-    p.kpi.dayChangePct = -0.06;
+    p.kpi.dayChangePct = -0.1;
   };
 }
 const story = (page) => page.document.body.textContent.match(/(Up|Down) \$.{0,80}/)[0];
 
 test('on a down day the summary names what pulled the total down, not the biggest riser', () => {
   // The riser moved more than any single faller; a third holding made the day negative.
-  withPage((p) => { twoHoldings(10.74, 9.81)(p); p.kpi.dayChange = -4.12; }, (page, p) => {
-    assert.match(story(page), new RegExp('dragged by ' + p.holdings[1].sym + ' .1\\.18%'));
+  withPage((p) => { twoHoldings(20, 18)(p); p.kpi.dayChange = -5; }, (page, p) => {
+    assert.match(story(page), new RegExp('dragged by ' + p.holdings[1].sym + ' .1\\.50%'));
     assert.doesNotMatch(story(page), /led by/);
   });
 });
 
 test('on an up day it names what lifted the total', () => {
   withPage((p) => { twoHoldings(9, 9.5)(p); p.kpi.dayChange = 2; }, (page, p) => {
-    assert.match(story(page), new RegExp('led by ' + p.holdings[0].sym + ' .3\\.51%'));
+    assert.match(story(page), new RegExp('led by ' + p.holdings[0].sym + ' .2\\.50%'));
     assert.doesNotMatch(story(page), /dragged by/);
   });
 });

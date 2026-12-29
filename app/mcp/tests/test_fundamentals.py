@@ -19,7 +19,7 @@ def test_a_fund_returns_no_company_data_even_when_rows_are_stored(env_token, fak
     # The vendor files a fund's figures under the trust that runs it.
     from app.mcp.services import fundamentals
     import fd_store
-    row = {"symbol": "X", "pe_ratio": 512.66, "revenue": 1}
+    row = {"symbol": "X", "pe_ratio": 40.5, "revenue": 1}
     monkeypatch.setattr(fd_store, "latest_facts", lambda conn, sym: dict(row))
     monkeypatch.setattr(fd_store, "latest_metrics", lambda conn, sym: dict(row))
     monkeypatch.setattr(fd_store, "recent_financials", lambda conn, sym, kind, limit=4: [dict(row)])

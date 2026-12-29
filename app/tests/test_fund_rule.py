@@ -29,14 +29,14 @@ def test_the_fundamentals_view_shows_no_company_figures_for_a_fund(monkeypatch):
     # Rows stored from before the fund was recognised are the trust's figures.
     monkeypatch.setattr(fd_store, "_fetch_all", lambda conn, sql, params=None: ROWS)
     monkeypatch.setattr(fd_store, "latest_facts", lambda conn, sym: {"name": sym + " name"})
-    monkeypatch.setattr(fd_store, "latest_metrics", lambda conn, sym: {"pe_ratio": 512.66})
+    monkeypatch.setattr(fd_store, "latest_metrics", lambda conn, sym: {"pe_ratio": 40.5})
     monkeypatch.setattr(fd_store, "recent_financials", lambda *a, **k: [])
     for name in ("recent_earnings", "recent_filings", "recent_insiders", "top_holders"):
         monkeypatch.setattr(fd_store, name, lambda *a, **k: [])
     out = payload.build_fundamentals(None, ("SCHD", "NVDA"))
     assert out["SCHD"]["isEtf"] is True and out["SCHD"]["metrics"] is None
     assert out["SCHD"]["name"] == "SCHD name"
-    assert out["NVDA"]["isEtf"] is False and out["NVDA"]["metrics"]["pe_ratio"] == 512.66
+    assert out["NVDA"]["isEtf"] is False and out["NVDA"]["metrics"]["pe_ratio"] == 40.5
 
 
 def test_only_news_is_bought_for_a_fund(monkeypatch):
