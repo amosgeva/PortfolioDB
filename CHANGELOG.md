@@ -16,6 +16,8 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-29
+
 ### Added
 
 - **`xai` (xAI / Grok API) is a first-class advisor provider.** Set
@@ -37,15 +39,17 @@ needs a schema step says so under **Upgrading**.
 - **The previous-close and second-latest price queries no longer sort the whole
   price table.** Same rows, no change to any figure. No schema change.
 
+**Upgrading.** Nothing to run: no migration, and nothing about how a figure is
+computed changes. Pull the image and restart the dashboard.
+
 ### Security
 
 - **The six supercronic `.trivyignore` entries are gone.** They covered the Go
   standard-library advisories (CVE-2026-97044, 97047, 97048, 97049, 97050,
   97053) in images built from v1.8.0's source, which carried upstream's
-  prebuilt binary. 1.9.0 is built from the source-compiled binary and has
-  replaced `:1`, `latest` has been published from `main` since, and the weekly
-  rebuild now follows the 1.9.0 tag, so no image the scans read still contains
-  that binary. A finding for any of the six fails the scan again.
+  prebuilt binary. Every image built from 1.9.0's source or later compiles
+  supercronic itself, so the entries had nothing left to cover. A finding for
+  any of the six fails the scan again.
 - **The `.trivyignore` allowlist is empty.** Its last entry, CVE-2025-47273
   (the setuptools copy that pip vendors), covered published images that still
   contained pip. Every image the scans read is now built from the pip-less
@@ -57,6 +61,12 @@ needs a schema step says so under **Upgrading**.
   installs the same packages as before. One moderate Pillow advisory,
   GHSA-rr9w-vmjp-9cg9 (an `ImageMath` crash), has no fixed release yet; nothing
   under `app/` calls `ImageMath`.
+
+### Dependencies
+
+- Front-end toolchain: ESLint 10.17, Playwright 1.66.1, jsdom 31.3. Development
+  only: the committed `app.js` / `app.css` bundle is unchanged, which
+  `npm run build:check` verifies.
 
 ## [1.9.0] — 2026-12-20
 
@@ -2473,7 +2483,8 @@ Single currency (mixed currencies are **wrong, not approximate**), equities and
 ETFs only, no broker sync, no authentication, no shorts, one person's portfolio.
 See "Scope and limitations" in the README before installing.
 
-[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.10.0
 [1.9.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.9.0
 [1.8.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.8.0
 [1.7.7]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.7.7
