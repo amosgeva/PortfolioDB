@@ -1,7 +1,7 @@
 // Per-symbol price history (with trade markers, benchmark overlay and point
 // inspection) and the latest-prices table.
 
-import { $, $all, activate, setText } from '../core/dom.js';
+import { $, $all, activate, fillSelect, setText } from '../core/dom.js';
 import { html, attrs, setHTML } from '../core/html.js';
 import { app, benchmarkSeries } from '../core/state.js';
 import * as F from '../core/format.js';
@@ -93,26 +93,32 @@ export function renderPriceChart() {
   });
 }
 
-export function initPriceChart() {
+/** Offer what the payload has, keeping the symbol and overlay in use. */
+export function syncPriceChart() {
   const sel = $('#ph-symbol');
   if (!sel) return;
   let syms = (app.D.chartSyms || []).filter((s) => app.D.priceHist && item(app.D.priceHist, s));
   if (!syms.length) syms = Object.keys(app.D.priceHist || {});
-  // DOM nodes, not markup: new Option() sets text as text.
-  sel.replaceChildren();
-  syms.forEach((s) => sel.appendChild(new Option(s, s)));
-  sel.addEventListener('change', renderPriceChart);
+  fillSelect(sel, syms);
   // The overlay is the configured benchmark, and its control says which.
   const bench = $('#ph-spy');
   setText($('[data-bench-label]'), app.cfg.benchmarkLabel);
   if (bench) {
     bench.disabled = !benchmarkSeries();
-    if (bench.disabled) bench.closest('label').title = 'No ' + app.cfg.benchmarkLabel + ' price history collected yet';
-    bench.addEventListener('change', () => { phBench = bench.checked; renderPriceChart(); });
+    bench.closest('label').title = bench.disabled ? 'No ' + app.cfg.benchmarkLabel + ' price history collected yet' : '';
   }
+  renderPriceChart();
+}
+
+export function initPriceChart() {
+  const sel = $('#ph-symbol');
+  if (!sel) return;
+  sel.addEventListener('change', renderPriceChart);
+  const bench = $('#ph-spy');
+  if (bench) bench.addEventListener('change', () => { phBench = bench.checked; renderPriceChart(); });
   const chips = $all('#ph-chips [data-phr]');
   chips.forEach((b) => b.addEventListener('click', () => { phRange = b.dataset.phr; activate(chips, b); renderPriceChart(); }));
-  renderPriceChart();
+  syncPriceChart();
 }
 
 // ---- latest prices table -------------------------------------------------

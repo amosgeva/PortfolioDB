@@ -1,8 +1,8 @@
 // The payload and the few derived values every view reads.
 //
-// One mount per frame: Streamlit builds a fresh iframe on every rerun, and the
-// bundle runs once in it, so this module's state is set once by initState()
-// and never mutated by a later payload.
+// initState() runs at mount and again for every live update (core/live.js).
+// Views read `app` when they draw and keep only the reader's choices (range,
+// sort, filter) in their own module state, so an update cannot lose those.
 
 import { readConfig } from './config.js';
 import { item } from './dict.js';
@@ -12,6 +12,8 @@ export const app = {
   cfg: readConfig({}),
   stocks: {},
   cash: 0,
+  // True while a live update redraws: figures change in place, no entrance motion.
+  still: false,
 };
 
 export function initState(D) {

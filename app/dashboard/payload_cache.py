@@ -60,6 +60,11 @@ LEDGER_TABLES = (
 )
 
 
+# snapshot_prices.LOCK_NAMESPACE, repeated because importing the collector would
+# load yfinance into the dashboard. A test holds the two equal.
+COLLECTOR_LOCK_NAMESPACE = 7_210_402
+
+
 @dataclass(frozen=True)
 class Fingerprint:
     ledger: tuple
@@ -99,8 +104,15 @@ def read_fingerprint(conn) -> Fingerprint:
     ]
     rows = fetch_all(conn, sql.SQL(" UNION ALL ").join(parts)) if parts else []
     state = {r["name"]: (r["n"], r["v"]) for r in rows}
-    collecting = False
-    if "snapshot_runs" in present:
+    # A benchmark run records nothing in snapshot_runs, but every collector run
+    # holds its lock from the first price to the last.
+    collecting = bool(fetch_all(
+        conn,
+        "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND classid = %s "
+        "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) LIMIT 1",
+        (COLLECTOR_LOCK_NAMESPACE,),
+    ))
+    if not collecting and "snapshot_runs" in present:
         last = fetch_all(conn, "SELECT status FROM snapshot_runs ORDER BY id DESC LIMIT 1")
         collecting = bool(last) and last[0]["status"] == "running"
     return Fingerprint(
@@ -147,6 +159,11 @@ class PayloadCache:
             if found.pending:
                 self._wake.set()
         return found
+
+    def newer(self, version: int) -> bool:
+        """Whether a payload newer than ``version`` is ready to be handed out."""
+        with self._lock:
+            return self._entry is not None and self._entry.version > version
 
     def replaced(self, version: int) -> bool:
         """Whether a page showing ``version`` should be drawn again: a newer

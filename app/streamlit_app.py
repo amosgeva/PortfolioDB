@@ -18,6 +18,7 @@ are already off and the published port decides who reaches it.)
 
 import contextlib
 import json
+import logging
 import os
 import subprocess  # nosec B404 — one call, _fetch_news_now(): fixed argv, no shell
 import sys
@@ -84,7 +85,7 @@ st.markdown(
       .st-key-bg_refresh { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; }
       /* hidden controls the in-iframe rail clicks to open a native page in
          this same session (a rerun, not a page load) */
-      .st-key-pdb_nav, .st-key-pdb_news_poll, .st-key-pdb_price_poll { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+      .st-key-pdb_nav, .st-key-pdb_news_poll, .st-key-pdb_live_poll, .st-key-pdb_feed { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -265,18 +266,25 @@ def build_payload() -> dict:
     return payload_cache().get()
 
 
+log = logging.getLogger("portfoliodb.dashboard")
+
+LIVE_POLL_S = 3.0
 PENDING_POLL_S = 1.0
 
 
-def _redraw_when_replaced(version: int) -> None:
-    """The page was drawn while newer prices were being prepared: redraw it
-    when they are ready, without another click."""
-    @st.fragment(run_every=PENDING_POLL_S)
+def _watch_for_updates(version: int, pending: bool) -> None:
+    """Rerun the app when a payload newer than the one on screen is ready, so an
+    open page follows the collector without a click. Asks only the in-memory
+    cache. While newer prices are on their way (`pending`) it also stops waiting
+    once the payload on screen is too old to go on with."""
+    @st.fragment(run_every=PENDING_POLL_S if pending else LIVE_POLL_S)
     def _poll():
-        if payload_cache().replaced(version):
+        cache = payload_cache()
+        if cache.replaced(version) if pending else cache.newer(version):
+            st.session_state["_live_rerun"] = True
             st.rerun(scope="app")
 
-    with st.container(key="pdb_price_poll"):
+    with st.container(key="pdb_live_poll"):
         _poll()
 
 
@@ -325,13 +333,30 @@ DESIGN_HTML = _static_text("shell.html")
 APP_JS = _static_text("app.js")
 
 
-def build_html(payload: dict, initial_view: str = "portfolio", checked_at: str | None = None,
-               prices_pending: bool = False) -> str:
+def _script_json(value: dict) -> str:
     # Escape "<" so an external news title containing "</script>" cannot break
     # out of the inline <script> block (json.dumps leaves "<" untouched).
-    data_json = json.dumps({
+    return json.dumps(value).replace("<", "\\u003c")
+
+
+def _feed_html(version: int, checked_at: str | None, pending: bool, payload: dict | None) -> str:
+    """The hidden frame that hands an update to the dashboard frame beside it
+    (static/src/core/live.js reads the message)."""
+    message = _script_json({"version": version, "checkedAt": checked_at, "pending": pending, "payload": payload})
+    return (
+        '<!doctype html><title>dashboard updates</title>'
+        f'<script type="application/json" id="pdb-feed">{message}</script>'
+        '<script>parent.dispatchEvent(new parent.CustomEvent("pdb-feed", '
+        '{detail: document.getElementById("pdb-feed").textContent}));</script>'
+    )
+
+
+def build_html(payload: dict, initial_view: str = "portfolio", checked_at: str | None = None,
+               prices_pending: bool = False, version: int | None = None) -> str:
+    data_json = _script_json({
         **payload, "initialView": initial_view, "checkedAt": checked_at, "pricesPending": prices_pending,
-    }).replace("<", "\\u003c")
+        "version": version,
+    })
     return (
         DESIGN_HTML
         .replace("__CSS__", DESIGN_CSS)
@@ -369,6 +394,8 @@ NATIVE_VIEWS = dash_nav.ids_for("native")
 FRAME_VIEWS = dash_nav.ids_for("frame")
 
 if view in NATIVE_VIEWS:
+    # Coming back mounts a new frame, so it may as well start from new figures.
+    st.session_state.pop("_frame", None)
     # reuse the cached markets payload to render the rail watchlist consistently
     try:
         _p = build_payload()
@@ -389,14 +416,20 @@ else:
     # Read-only surfaces all live in the immersive iframe; `view` selects the
     # pane it opens on (portfolio / movers / alerts / fundamentals / history).
     initial_view = view if view in FRAME_VIEWS else FRAME_VIEWS[0]
+    # Streamlit keeps an iframe while its place on the page and its HTML stay the
+    # same. So the places are fixed here, before anything conditional, and the
+    # HTML is built once per visit (`_frame`); newer payloads go to pdb_feed.
+    skeleton_box = st.container(key="pdb_skeleton")
+    frame_box = st.container(key="pdb_frame")
+    feed_box = st.container(key="pdb_feed")
     # Hidden control: the in-iframe refresh icon clicks this (via the parent DOM)
     # to trigger a soft websocket rerun with fresh data — no full page reload.
     # The rerun itself is the refresh: payload_cache() compares the database
     # with what it holds and rebuilds only when something changed.
     if st.button("refresh", key="bg_refresh"):
-        # Identical HTML is not re-mounted by Streamlit, so an unchanged payload
-        # would leave the page on its "Refreshing…" toast. The time of the click
-        # makes the frame new, and the page confirms the check.
+        # An unchanged payload sends the page nothing new to draw, which would
+        # leave it on its "Refreshing…" toast. The time of the click makes the
+        # message new, and the page confirms the check.
         st.session_state["_checked_at"] = datetime.now(timezone.utc).isoformat()
         # Top up stale news in the background (cache-first) — unlocked sessions only.
         if maybe_refresh_news(st.session_state) == "locked":
@@ -418,25 +451,46 @@ else:
     # view stays on screen while data rebuilds (the iframe toasts progress).
     skeleton_slot = None
     if not st.session_state.get("_painted"):
-        skeleton_slot = st.empty()
+        with skeleton_box:
+            skeleton_slot = st.empty()
         with skeleton_slot:
             st.iframe(SKELETON_HTML, height=1180)
+    frame = st.session_state.get("_frame")
+    checked_at = st.session_state.get("_checked_at")
+    # A rerun the page started by itself must not cost the reader a working page:
+    # if it fails, the page stays as it is and goes on watching. A click reports.
+    unasked = st.session_state.pop("_live_rerun", False) and frame is not None
     try:
         found = payload_cache().read()
     except Exception as exc:
-        if skeleton_slot is not None:
-            skeleton_slot.empty()
-        st.error(f"Failed to load portfolio data: {exc}")
-        st.stop()
+        if not unasked:
+            st.session_state.pop("_frame", None)
+            if skeleton_slot is not None:
+                skeleton_slot.empty()
+            st.error(f"Failed to load portfolio data: {exc}")
+            st.stop()
+        log.warning("live update failed; the page keeps its figures", exc_info=True)
+        found = None
     if skeleton_slot is not None:
         skeleton_slot.empty()
     st.session_state["_painted"] = True
+    if found is not None:
+        if frame is None:
+            frame = {
+                "html": build_html(found.payload, initial_view, checked_at, found.pending, found.version),
+                "version": found.version, "checked_at": checked_at, "feed": None,
+            }
+        moved = found.version != frame["version"]
+        if moved or checked_at != frame["checked_at"]:
+            frame["feed"] = _feed_html(
+                found.version, checked_at, found.pending, found.payload if moved else None)
+        frame["shown"] = found.version
+        st.session_state["_frame"] = frame
     # height is the no-JS fallback only: app.js resizes its own iframe to the
     # parent viewport (fitViewport) so the 100vh shell owns exactly one screen.
-    st.iframe(
-        build_html(found.payload, initial_view, st.session_state.get("_checked_at"), found.pending),
-        height=1180,
-    )
-    if found.pending:
-        # After the frame, so its place on the page does not move.
-        _redraw_when_replaced(found.version)
+    with frame_box:
+        st.iframe(frame["html"], height=1180)
+    if frame["feed"]:
+        with feed_box:
+            st.iframe(frame["feed"], height=1)
+    _watch_for_updates(frame["shown"], found is not None and found.pending)

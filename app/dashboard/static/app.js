@@ -46,6 +46,14 @@
   function activate(chips, on) {
     chips.forEach((c) => c.classList.toggle("is-active", c === on));
   }
+  function fillSelect(sel2, values) {
+    const have = Array.from(sel2.options, (o) => o.value);
+    if (have.length === values.length && values.every((v, i) => item(have, i) === String(v))) return;
+    const chosen = sel2.value;
+    sel2.replaceChildren();
+    values.forEach((v) => sel2.appendChild(new Option(v, v)));
+    if (values.some((v) => String(v) === chosen)) sel2.value = chosen;
+  }
   function bySym(root, selector, sym) {
     return $all(selector, root).find((el3) => el3.getAttribute("data-sym") === sym) || null;
   }
@@ -125,7 +133,9 @@
     D: {},
     cfg: readConfig({}),
     stocks: {},
-    cash: 0
+    cash: 0,
+    // True while a live update redraws: figures change in place, no entrance motion.
+    still: false
   };
   function initState(D) {
     app.D = D && typeof D === "object" ? D : {};
@@ -331,6 +341,8 @@
     refreshButton: ".st-key-bg_refresh button",
     // The flex item that reserves st.iframe's server-side height.
     elementContainer: '[data-testid="stElementContainer"]',
+    // st.container(key="pdb_feed"): the hidden frame live updates arrive in.
+    feed: ".st-key-pdb_feed iframe",
     // st.button(key="pdb_nav_<view>") per native page: a rerun in the same
     // session, so the unlock and form state survive (the fix for audit N-5).
     navButton: (view) => ".st-key-pdb_nav_" + view + " button"
@@ -525,6 +537,45 @@
       ml.rel = "manifest";
       ml.href = "/app/static/manifest.json";
       d.head.appendChild(ml);
+    }
+  }
+
+  // app/dashboard/static/src/core/keep.js
+  var hostOf = (el3) => el3.closest("[id],[data-drawer]");
+  var findHost = (id) => id ? document.getElementById(id) : document.querySelector("[data-drawer]");
+  function focusMark(el3) {
+    if (!el3 || el3 === document.body || !el3.closest) return () => {
+    };
+    const host = hostOf(el3.parentElement || el3) || el3;
+    const id = host.id;
+    const symEl = el3.closest("[data-sym]");
+    const sym = symEl && host.contains(symEl) ? symEl.getAttribute("data-sym") : null;
+    const at = $all(FOCUSABLE, host).indexOf(el3);
+    return () => {
+      let to = el3;
+      if (!el3.isConnected) {
+        const now = findHost(id);
+        if (!now) return;
+        const row2 = sym == null ? null : bySym(now, "[data-sym]", sym);
+        if (row2) to = row2.matches(FOCUSABLE) ? row2 : row2.querySelector(FOCUSABLE);
+        else to = sym == null && at >= 0 ? item($all(FOCUSABLE, now), at) : null;
+      }
+      if (to && to.focus) to.focus({ preventScroll: true });
+    };
+  }
+  function keepPlace(redraw2) {
+    const x = window.scrollX, y = window.scrollY;
+    const sideways = $all(".tbl-wrap").map((w) => w.scrollLeft);
+    const active = document.activeElement;
+    const refocus = focusMark(active);
+    try {
+      redraw2();
+    } finally {
+      $all(".tbl-wrap").forEach((w, i) => {
+        if (item(sideways, i)) w.scrollLeft = item(sideways, i);
+      });
+      if (active && !active.isConnected) refocus();
+      if (window.scrollX !== x || window.scrollY !== y) window.scrollTo({ left: x, top: y, behavior: "instant" });
     }
   }
 
@@ -831,6 +882,124 @@
     } });
   }
 
+  // app/dashboard/static/src/charts/inspect.js
+  var HINT = "Use the left and right arrow keys to read each point.";
+  var reading = null;
+  var held = null;
+  function isInspecting() {
+    return Boolean(reading && reading.isConnected);
+  }
+  document.addEventListener("pointerdown", (ev) => {
+    if (held && !held.plot.contains(ev.target)) held.hide();
+  });
+  function attachInspector(o) {
+    const { plot, svg, W, H, points, label, tipHTML, cross, cursor, tip, live } = o;
+    if (!plot || !svg || !points.length) return null;
+    let idx = null;
+    plot.tabIndex = 0;
+    plot.setAttribute("role", "group");
+    plot.setAttribute("aria-roledescription", "chart");
+    plot.setAttribute("aria-label", o.ariaLabel + ". " + HINT);
+    svg.setAttribute("aria-hidden", "true");
+    function nearest(svgX) {
+      if (o.nearest) return o.nearest(svgX);
+      let best = 0, bestD = Infinity;
+      for (let i = 0; i < points.length; i++) {
+        const d = Math.abs(item(points, i).x - svgX);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+      return best;
+    }
+    function show2(i, announce) {
+      idx = Math.max(0, Math.min(points.length - 1, i));
+      reading = plot;
+      const p = item(points, idx);
+      cross.setAttribute("x1", p.x);
+      cross.setAttribute("x2", p.x);
+      cross.setAttribute("opacity", "1");
+      cursor.setAttribute("cx", p.x);
+      cursor.setAttribute("cy", p.y);
+      cursor.setAttribute("opacity", "1");
+      const rect = svg.getBoundingClientRect();
+      const rw = rect.width || W, rh = rect.height || H;
+      tip.style.left = p.x / W * rw + "px";
+      tip.style.top = p.y / H * rh + "px";
+      tip.style.opacity = "1";
+      setHTML(tip, tipHTML(idx));
+      if (announce && live) live.textContent = label(idx);
+    }
+    function hide() {
+      idx = null;
+      if (reading === plot) reading = null;
+      if (held && held.plot === plot) held = null;
+      cross.setAttribute("opacity", "0");
+      cursor.setAttribute("opacity", "0");
+      tip.style.opacity = "0";
+    }
+    function fromPointer(ev) {
+      const rect = svg.getBoundingClientRect();
+      if (!(rect.width > 0)) return null;
+      return nearest((ev.clientX - rect.left) / rect.width * W);
+    }
+    plot.addEventListener("pointermove", (ev) => {
+      const i = fromPointer(ev);
+      if (i != null) show2(i, false);
+    });
+    plot.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType !== "touch") return;
+      held = { plot, hide };
+      const i = fromPointer(ev);
+      if (i != null) show2(i, true);
+    });
+    plot.addEventListener("pointerleave", (ev) => {
+      if (ev.pointerType === "touch" && held && held.plot === plot) return;
+      hide();
+    });
+    plot.addEventListener("pointercancel", hide);
+    plot.addEventListener("keydown", (e) => {
+      const last = points.length - 1;
+      const page = Math.max(1, Math.round(points.length / 10));
+      let next;
+      switch (e.key) {
+        case "ArrowLeft":
+          next = idx == null ? last : idx - 1;
+          break;
+        case "ArrowRight":
+          next = idx == null ? last : idx + 1;
+          break;
+        case "Home":
+          next = 0;
+          break;
+        case "End":
+          next = last;
+          break;
+        case "PageUp":
+          next = (idx == null ? last : idx) - page;
+          break;
+        case "PageDown":
+          next = (idx == null ? last : idx) + page;
+          break;
+        case "Escape":
+          if (idx != null) {
+            e.stopPropagation();
+            hide();
+          }
+          return;
+        default:
+          return;
+      }
+      e.preventDefault();
+      show2(next, true);
+    });
+    plot.addEventListener("blur", hide);
+    return { show: show2, hide, get index() {
+      return idx;
+    } };
+  }
+
   // app/dashboard/static/nav.json
   var nav_default = {
     _about: "The dashboard's navigation and its glyphs, for both renderers: the custom front end (src/ui/nav.js, bundled into app.js by build.mjs) draws its rail and phone tab bar from this file, and the native pages (app/dashboard/nav.py, used by modern2_native.py and streamlit_app.py) draw theirs from it too. Edit here, run `npm run build`, and both halves change together. app/tests/test_nav_contract.py and tests/nav.test.mjs fail if either half stops following it.",
@@ -994,9 +1163,9 @@
     const i = item(nav_default.icons, name);
     if (!i || typeof i !== "object") throw new Error("nav.json has no icon " + name);
     const shapes = i.shapes.map((s) => {
-      const draw = item(SHAPES, s.el);
-      if (typeof draw !== "function") throw new Error("nav.json icon " + name + ": unknown shape " + s.el);
-      return draw(s);
+      const draw2 = item(SHAPES, s.el);
+      if (typeof draw2 !== "function") throw new Error("nav.json icon " + name + ": unknown shape " + s.el);
+      return draw2(s);
     });
     return html`<svg viewBox="0 0 24 24" fill="none" stroke="${i.stroke}" stroke-width="${i.width}" stroke-linecap="${i.cap}" stroke-linejoin="${i.join}" aria-hidden="true">${shapes}</svg>`;
   }
@@ -1043,6 +1212,101 @@
   }
   function initToast() {
     ensure();
+  }
+
+  // app/dashboard/static/src/core/live.js
+  var RETRY_MS = 500;
+  var PATIENCE_MS = 10 * 1e3;
+  var NOT_DRAWN = "This update could not be drawn. Reload the page.";
+  var received = null;
+  var drawn = null;
+  var checked = null;
+  var awaiting = false;
+  var pointerDown = false;
+  var draw = () => {
+  };
+  var queued = null;
+  var timer2 = null;
+  var since = 0;
+  function busy() {
+    if (pointerDown || isInspecting()) return true;
+    const s = window.getSelection ? window.getSelection() : null;
+    return Boolean(s && !s.isCollapsed && String(s).trim());
+  }
+  function flush(now) {
+    clearTimeout(timer2);
+    timer2 = null;
+    if (!queued) return true;
+    if (!now && busy() && Date.now() - since < PATIENCE_MS) {
+      timer2 = setTimeout(() => flush(false), RETRY_MS);
+      return true;
+    }
+    const next = queued;
+    queued = null;
+    try {
+      draw(next.payload);
+      drawn = next.version;
+    } catch (e) {
+      drawn = null;
+      awaiting = false;
+      console.error("live update failed", e);
+      toast(NOT_DRAWN);
+      return false;
+    }
+    if (awaiting && !next.pending) {
+      awaiting = false;
+      toast("Updated just now");
+    }
+    return true;
+  }
+  function receive(text) {
+    let m;
+    try {
+      m = JSON.parse(text);
+    } catch (e) {
+      return;
+    }
+    if (!m || typeof m !== "object") return;
+    const clicked = Boolean(m.checkedAt) && m.checkedAt !== checked;
+    if (m.payload && (m.version !== received || clicked && m.version !== drawn)) {
+      if (!queued) since = Date.now();
+      received = m.version;
+      queued = { payload: m.payload, version: m.version, pending: Boolean(m.pending) };
+    }
+    if (clicked) {
+      checked = m.checkedAt;
+      session.take("pdb_refresh_view");
+      session.take("pdb_refreshed");
+      awaiting = false;
+    }
+    if (!flush(clicked) || !clicked) return;
+    if (drawn !== received) {
+      toast(NOT_DRAWN);
+      return;
+    }
+    if (m.pending) {
+      awaiting = true;
+      toast("New prices are loading…");
+    } else toast("Updated just now");
+  }
+  function initLive(D, apply) {
+    received = D.version == null ? null : D.version;
+    drawn = received;
+    checked = D.checkedAt || null;
+    awaiting = Boolean(D.pricesPending);
+    draw = apply;
+    document.addEventListener("pointerdown", () => {
+      pointerDown = true;
+    }, true);
+    ["pointerup", "pointercancel"].forEach((t) => document.addEventListener(t, () => {
+      pointerDown = false;
+    }, true));
+    onParent("pdb-feed", (e) => receive(e.detail));
+    try {
+      const feed = parentDoc().querySelector(STREAMLIT.feed);
+      receive(feed.contentDocument.getElementById("pdb-feed").textContent);
+    } catch (e) {
+    }
   }
 
   // app/dashboard/static/src/ui/theme.js
@@ -1347,7 +1611,7 @@
       dot.classList.toggle("closed", s.level === "closed");
     }
   }
-  function initStatus() {
+  function drawStatus() {
     $all("[data-asof]").forEach((e) => {
       e.textContent = app.D.asOf || "—";
     });
@@ -1406,7 +1670,7 @@
       }
     });
   }
-  function initTape() {
+  function drawTape() {
     const track = $("[data-tape]");
     const syms = (app.D.tapeSyms || []).filter((s) => get(s));
     if (track && syms.length) {
@@ -1416,13 +1680,15 @@
       });
       setHTML(track, html`<span style="display:inline-flex">${items3}</span><span style="display:inline-flex" aria-hidden="true">${items3}</span>`);
     }
+  }
+  function initTape() {
     const tape = $(".tape");
     if (tape) {
       tape.title = "Click to pause / resume";
       tape.addEventListener("click", () => tape.classList.toggle("paused"));
     }
   }
-  function initWatchlist() {
+  function drawWatchlist() {
     const el3 = $("[data-watchlist]");
     if (!el3) return;
     const wl = (app.D.watchSyms || []).filter((s) => get(s));
@@ -1454,13 +1720,17 @@
     });
     return btn;
   }
+  function drawShell() {
+    drawStatus();
+    drawTape();
+    drawWatchlist();
+  }
   function initShell() {
     updClock();
     setInterval(updClock, 1e3);
-    initStatus();
+    drawShell();
     initRail();
     initTape();
-    initWatchlist();
     labelSections();
   }
 
@@ -1493,6 +1763,9 @@
   var firstShow = /* @__PURE__ */ new Map();
   function onFirstShow(view, fn) {
     firstShow.set(view, fn);
+  }
+  function wasShown(view) {
+    return !firstShow.has(view);
   }
   function currentView() {
     const p = $(".view.is-active");
@@ -1567,15 +1840,19 @@
   function muted(text) {
     return html`<span style="color:var(--muted)">${text}</span>`;
   }
+  var counting = 0;
   function countUp(el3, target, fmt) {
     if (!el3) return;
-    if (prefersReducedMotion() || !window.requestAnimationFrame) {
+    counting += 1;
+    const mine = counting;
+    if (app.still || prefersReducedMotion() || !window.requestAnimationFrame) {
       el3.textContent = fmt(target);
       return;
     }
     const from = target * 0.985, dur = 700;
     let t0 = null;
     function step(t) {
+      if (mine !== counting) return;
       if (t0 == null) t0 = t;
       let f = Math.min(1, (t - t0) / dur);
       f = 1 - Math.pow(1 - f, 3);
@@ -1822,118 +2099,6 @@
     }
   }
 
-  // app/dashboard/static/src/charts/inspect.js
-  var HINT = "Use the left and right arrow keys to read each point.";
-  function attachInspector(o) {
-    const { plot, svg, W, H, points, label, tipHTML, cross, cursor, tip, live } = o;
-    if (!plot || !svg || !points.length) return null;
-    let idx = null;
-    let touchHold = false;
-    plot.tabIndex = 0;
-    plot.setAttribute("role", "group");
-    plot.setAttribute("aria-roledescription", "chart");
-    plot.setAttribute("aria-label", o.ariaLabel + ". " + HINT);
-    svg.setAttribute("aria-hidden", "true");
-    function nearest(svgX) {
-      if (o.nearest) return o.nearest(svgX);
-      let best = 0, bestD = Infinity;
-      for (let i = 0; i < points.length; i++) {
-        const d = Math.abs(item(points, i).x - svgX);
-        if (d < bestD) {
-          bestD = d;
-          best = i;
-        }
-      }
-      return best;
-    }
-    function show2(i, announce) {
-      idx = Math.max(0, Math.min(points.length - 1, i));
-      const p = item(points, idx);
-      cross.setAttribute("x1", p.x);
-      cross.setAttribute("x2", p.x);
-      cross.setAttribute("opacity", "1");
-      cursor.setAttribute("cx", p.x);
-      cursor.setAttribute("cy", p.y);
-      cursor.setAttribute("opacity", "1");
-      const rect = svg.getBoundingClientRect();
-      const rw = rect.width || W, rh = rect.height || H;
-      tip.style.left = p.x / W * rw + "px";
-      tip.style.top = p.y / H * rh + "px";
-      tip.style.opacity = "1";
-      setHTML(tip, tipHTML(idx));
-      if (announce && live) live.textContent = label(idx);
-    }
-    function hide() {
-      idx = null;
-      touchHold = false;
-      cross.setAttribute("opacity", "0");
-      cursor.setAttribute("opacity", "0");
-      tip.style.opacity = "0";
-    }
-    function fromPointer(ev) {
-      const rect = svg.getBoundingClientRect();
-      if (!(rect.width > 0)) return null;
-      return nearest((ev.clientX - rect.left) / rect.width * W);
-    }
-    plot.addEventListener("pointermove", (ev) => {
-      const i = fromPointer(ev);
-      if (i != null) show2(i, false);
-    });
-    plot.addEventListener("pointerdown", (ev) => {
-      if (ev.pointerType !== "touch") return;
-      touchHold = true;
-      const i = fromPointer(ev);
-      if (i != null) show2(i, true);
-    });
-    plot.addEventListener("pointerleave", (ev) => {
-      if (ev.pointerType === "touch" && touchHold) return;
-      hide();
-    });
-    plot.addEventListener("pointercancel", hide);
-    document.addEventListener("pointerdown", (ev) => {
-      if (touchHold && !plot.contains(ev.target)) hide();
-    });
-    plot.addEventListener("keydown", (e) => {
-      const last = points.length - 1;
-      const page = Math.max(1, Math.round(points.length / 10));
-      let next;
-      switch (e.key) {
-        case "ArrowLeft":
-          next = idx == null ? last : idx - 1;
-          break;
-        case "ArrowRight":
-          next = idx == null ? last : idx + 1;
-          break;
-        case "Home":
-          next = 0;
-          break;
-        case "End":
-          next = last;
-          break;
-        case "PageUp":
-          next = (idx == null ? last : idx) - page;
-          break;
-        case "PageDown":
-          next = (idx == null ? last : idx) + page;
-          break;
-        case "Escape":
-          if (idx != null) {
-            e.stopPropagation();
-            hide();
-          }
-          return;
-        default:
-          return;
-      }
-      e.preventDefault();
-      show2(next, true);
-    });
-    plot.addEventListener("blur", hide);
-    return { show: show2, hide, get index() {
-      return idx;
-    } };
-  }
-
   // app/dashboard/static/src/views/pv-chart.js
   var pvRange = "1D";
   function tipDate(ms) {
@@ -2042,7 +2207,7 @@
       return html`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 4"/>`;
     })}${ddRect}${gapMarkers(pairs, gaps, pts, 14, H - 14)}<path d="${area}" fill="url(#pvg)"/><path class="pv-line" d="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/><line class="pv-cross" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" opacity="0"/><circle class="pv-cursor" cx="0" cy="0" r="4" fill="${color}" stroke="var(--surface)" stroke-width="1.5" opacity="0"/><circle cx="${item(last, 0).toFixed(1)}" cy="${item(last, 1).toFixed(1)}" r="4" fill="${color}"/><circle cx="${item(last, 0).toFixed(1)}" cy="${item(last, 1).toFixed(1)}" r="8" fill="${color}" opacity=".18"/></svg><div class="pv-tip" style="${TIP_STYLE}"></div><div class="sr-only pv-live" aria-live="polite" aria-atomic="true"></div><div class="num" style="position:absolute;top:6px;left:10px;font-size:var(--fs-meta);font-weight:600;pointer-events:none"><span style="color:${color}">${rangeLabel(pvRange) + " " + chgTxt}</span>${maxDD >= 5e-3 ? html`<span style="color:var(--muted);font-weight:500">  ·  max DD −${(maxDD * 100).toFixed(1)}%</span>` : ""}</div>${bad.count ? html`<div style="position:absolute;bottom:26px;right:10px;font-size:var(--fs-meta);color:var(--muted);pointer-events:none">${CLOCK} ${bad.count + " incomplete snapshot" + (bad.count > 1 ? "s" : "") + " omitted · see Data Health"}</div>` : ""}<div class="pv-x">${xLabels}</div></div></div>`);
     const lineEl = host.querySelector(".pv-line");
-    if (lineEl && !prefersReducedMotion() && lineEl.getTotalLength) {
+    if (lineEl && !app.still && !prefersReducedMotion() && lineEl.getTotalLength) {
       try {
         const L = lineEl.getTotalLength();
         lineEl.style.strokeDasharray = L + " " + L;
@@ -2076,7 +2241,7 @@
       live: host.querySelector(".pv-live")
     });
   }
-  function initPVRange() {
+  function syncPVRange(keep) {
     const chips = $all("#pv-chips [data-range]");
     let firstWithData = null;
     chips.forEach((c) => {
@@ -2085,10 +2250,16 @@
       c.title = !has ? "No snapshots in this range yet" : fellBack(c.dataset.range) ? "Less than a year of snapshots: this shows all history" : "";
       if (has && !firstWithData) firstWithData = c;
     });
-    if (firstWithData) {
-      pvRange = firstWithData.dataset.range;
-      activate(chips, firstWithData);
+    const chosen = keep ? chips.find((c) => c.dataset.range === pvRange && !c.disabled) : null;
+    const on = chosen || firstWithData;
+    if (on) {
+      pvRange = on.dataset.range;
+      activate(chips, on);
     }
+  }
+  function initPVRange() {
+    syncPVRange(false);
+    const chips = $all("#pv-chips [data-range]");
     chips.forEach((b) => b.addEventListener("click", () => {
       pvRange = b.dataset.range;
       activate(chips, b);
@@ -2187,31 +2358,36 @@
       live: host.querySelector(".ph-live")
     });
   }
-  function initPriceChart() {
+  function syncPriceChart() {
     const sel2 = $("#ph-symbol");
     if (!sel2) return;
     let syms = (app.D.chartSyms || []).filter((s) => app.D.priceHist && item(app.D.priceHist, s));
     if (!syms.length) syms = Object.keys(app.D.priceHist || {});
-    sel2.replaceChildren();
-    syms.forEach((s) => sel2.appendChild(new Option(s, s)));
-    sel2.addEventListener("change", renderPriceChart);
+    fillSelect(sel2, syms);
     const bench = $("#ph-spy");
     setText($("[data-bench-label]"), app.cfg.benchmarkLabel);
     if (bench) {
       bench.disabled = !benchmarkSeries();
-      if (bench.disabled) bench.closest("label").title = "No " + app.cfg.benchmarkLabel + " price history collected yet";
-      bench.addEventListener("change", () => {
-        phBench = bench.checked;
-        renderPriceChart();
-      });
+      bench.closest("label").title = bench.disabled ? "No " + app.cfg.benchmarkLabel + " price history collected yet" : "";
     }
+    renderPriceChart();
+  }
+  function initPriceChart() {
+    const sel2 = $("#ph-symbol");
+    if (!sel2) return;
+    sel2.addEventListener("change", renderPriceChart);
+    const bench = $("#ph-spy");
+    if (bench) bench.addEventListener("change", () => {
+      phBench = bench.checked;
+      renderPriceChart();
+    });
     const chips = $all("#ph-chips [data-phr]");
     chips.forEach((b) => b.addEventListener("click", () => {
       phRange = b.dataset.phr;
       activate(chips, b);
       renderPriceChart();
     }));
-    renderPriceChart();
+    syncPriceChart();
   }
   function renderLatestPrices() {
     const rows = app.D.latestPrices || [], tb = $("#latest-prices");
@@ -2318,6 +2494,7 @@
   var bd;
   var foot;
   var prevFocus = null;
+  var redraw = null;
   var hooks = { switchView: () => {
   }, openFundamentalsFor: () => {
   }, isPaletteOpen: () => false };
@@ -2331,7 +2508,7 @@
   }
   function show(label) {
     el2.setAttribute("aria-label", label);
-    prevFocus = document.activeElement;
+    if (!isOpen()) prevFocus = focusMark(document.activeElement);
     el2.classList.add("open");
     scrim2.classList.add("show");
     bd.scrollTop = 0;
@@ -2339,14 +2516,16 @@
   }
   function closeDrawer() {
     if (!isOpen()) return;
+    redraw = null;
     el2.classList.remove("open");
     scrim2.classList.remove("show");
-    if (prevFocus && prevFocus.focus) {
-      try {
-        prevFocus.focus();
-      } catch (e) {
-      }
-    }
+    if (prevFocus) prevFocus();
+  }
+  function refreshDrawer() {
+    if (!isOpen() || !redraw) return;
+    const y = bd.scrollTop;
+    redraw();
+    bd.scrollTop = y;
   }
   function chartHTML(sym) {
     const series = item(app.D.priceHist || {}, sym) || [];
@@ -2374,8 +2553,13 @@
     return html`<div><div class="l">${l}</div><div class="v${cls ? " " + cls : ""}">${v}</div></div>`;
   }
   function openDrawer(sym) {
+    if (!drawSymbol(sym)) return;
+    redraw = () => drawSymbol(sym);
+    show(sym + " details");
+  }
+  function drawSymbol(sym) {
     const s = get(sym);
-    if (!s || !el2) return;
+    if (!s || !el2) return false;
     const h = (app.D.holdings || []).find((x) => x.sym === sym) || null;
     setHTML(hd, html`${symBadge(sym)}<span class="nm"><b>${sym}</b><span>${(s.name || sym) + " · " + (s.sector || "—")}</span></span><button type="button" class="iconbtn drawer__close" data-drawer-close aria-label="Close">${X}</button>`);
     const parts = [html`<div style="display:flex;align-items:baseline;gap:12px"><span class="drawer__px">${money(s.price)}</span><span class="num ${chgCls(s.dayPct)}" style="font-size:var(--fs-base);font-weight:600">${pct(s.dayPct)} today</span></div>`];
@@ -2423,9 +2607,15 @@
       closeDrawer();
       hooks.openFundamentalsFor(sym);
     });
-    show(sym + " details");
+    return true;
   }
   function openEvidence(key) {
+    const title2 = drawEvidence(key);
+    if (!title2) return;
+    redraw = () => drawEvidence(key);
+    show(title2 + " — how this is calculated");
+  }
+  function drawEvidence(key) {
     const ev = kpiEvidence(key, {
       goHoldings: () => {
         closeDrawer();
@@ -2437,14 +2627,14 @@
         hooks.switchView(v);
       }
     });
-    if (!ev || !el2) return;
+    if (!ev || !el2) return null;
     setHTML(hd, html`<span class="nm"><b>${ev.title}</b><span class="ev-hd-sub">how this is calculated</span></span><span class="drawer__px num">${ev.value}</span><button type="button" class="iconbtn drawer__close" data-drawer-close aria-label="Close">${X}</button>`);
     setHTML(bd, html`<p class="ev-what">${ev.what}</p>${ev.eq || ""}${ev.note ? html`<p class="ev-note">${ev.note}</p>` : ""}${ev.table ? html`<div class="drawer__sect">Where it comes from</div>${ev.table}${ev.tableNote || ""}` : ""}`);
     setHTML(foot, html`<button type="button" class="btn btn--ghost" data-drawer-close>Close</button>${ev.route ? html`<button type="button" class="btn btn--primary" data-ev-route>${ev.route.label} →</button>` : ""}`);
     $all("[data-drawer-close]", el2).forEach((b) => b.addEventListener("click", closeDrawer));
     const rb = $("[data-ev-route]", foot);
     if (rb && ev.route) rb.addEventListener("click", ev.route.run);
-    show(ev.title + " — how this is calculated");
+    return ev.title;
   }
   function initDrawer() {
     el2 = $("[data-drawer]");
@@ -2542,7 +2732,7 @@
   }
   function openPalette() {
     if (!cmdk) return;
-    prevFocus2 = document.activeElement;
+    prevFocus2 = focusMark(document.activeElement);
     cmdk.classList.add("open");
     input.value = "";
     sel = 0;
@@ -2552,12 +2742,7 @@
   function closePalette() {
     if (!isPaletteOpen()) return;
     cmdk.classList.remove("open");
-    if (prevFocus2 && prevFocus2.focus) {
-      try {
-        prevFocus2.focus();
-      } catch (e) {
-      }
-    }
+    if (prevFocus2) prevFocus2();
     prevFocus2 = null;
   }
   function initPalette(staticCommands2, openDrawer2) {
@@ -3163,6 +3348,7 @@
     const host = $("#sector-chips");
     if (!host) return;
     const chips = ["All"].concat(sectors());
+    if (!chips.includes(heatState.sector)) heatState.sector = "All";
     setHTML(host, html`${chips.map((c) => html`<button type="button" class="chip ${c === heatState.sector ? "is-active" : ""}" data-sector="${c}" aria-pressed="${String(c === heatState.sector)}">${c}</button>`)}`);
     $all("[data-sector]", host).forEach((b) => b.addEventListener("click", () => {
       heatState.sector = b.getAttribute("data-sector");
@@ -3178,11 +3364,14 @@
     setHTML($("#breadth-bar"), html`<div style="display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--surface-3)" role="img" aria-label="${adv + " advancing, " + unch + " flat, " + dec + " declining"}"><div style="width:${advPct.toFixed(2)}%;background:var(--up)"></div><div style="flex:1;background:var(--down)"></div></div>`);
     setHTML($("#breadth-legend"), html`<span class="up">▲ ${adv} advancing</span><span style="color:var(--muted)">● ${unch} flat</span><span class="down">▼ ${dec} declining</span>`);
   }
-  function initMovers() {
+  function drawMovers() {
     renderMovers();
     renderChips();
     renderHeat();
     renderBreadth();
+  }
+  function initMovers() {
+    drawMovers();
     const search = $("#mv-search");
     if (search) search.addEventListener("input", () => {
       heatState.query = search.value.trim();
@@ -3368,11 +3557,16 @@
     renderFeed();
     toast("All notifications marked read");
   }
-  function initAlerts() {
+  function drawAlerts() {
     const alerts = Array.isArray(app.D.alerts) ? app.D.alerts : [];
     const news = Array.isArray(app.D.news) ? app.D.news : [];
     const al = alertItems(alerts, readSet()).sort((a, b) => Number(b.triggered) - Number(a.triggered));
     items2 = al.concat(newsItems(news));
+    renderAlertList();
+    renderUpcoming();
+    renderFeed();
+  }
+  function initAlerts() {
     const chips = $all("[data-filter]");
     chips.forEach((chip) => chip.addEventListener("click", () => {
       state.filter = chip.dataset.filter;
@@ -3383,9 +3577,7 @@
     if (ma) ma.addEventListener("click", markAllRead);
     const manage = $("[data-manage-alerts]");
     if (manage) manage.addEventListener("click", () => goNative("manage"));
-    renderAlertList();
-    renderUpcoming();
-    renderFeed();
+    drawAlerts();
   }
 
   // app/dashboard/static/src/views/fundamentals.js
@@ -3430,14 +3622,22 @@
     const exd = ev.exdiv ? statBox("Next ex-dividend", html`${dayLabel(ev.exdiv.date)} <span style="font-size:var(--fs-micro);color:var(--muted);font-weight:500">${whenLabel(ev.exdiv)}${ev.exdiv.stale ? " · not refreshed lately" : ""}</span>`) : "";
     return html`<section class="card" style="margin-top:20px" data-upcoming-card><div class="card__bd" style="display:flex;gap:32px;flex-wrap:wrap">${earn}${exd}</div></section>`;
   }
+  var wired = false;
+  function syncFundamentals() {
+    const sel2 = $("#fd-symbol");
+    if (sel2) fillSelect(sel2, app.D.fdUniverse || []);
+    renderFundamentals();
+  }
   function renderFundamentals() {
     const sel2 = $("#fd-symbol"), host = $("#fd-body");
     if (!sel2 || !host) return;
     if (!sel2.options.length) {
-      sel2.replaceChildren();
-      (app.D.fdUniverse || []).forEach((s) => sel2.appendChild(new Option(s, s)));
+      fillSelect(sel2, app.D.fdUniverse || []);
       if (app.D.fdDefault) sel2.value = app.D.fdDefault;
-      sel2.addEventListener("change", renderFundamentals);
+      if (!wired) {
+        wired = true;
+        sel2.addEventListener("change", renderFundamentals);
+      }
     }
     const sym = sel2.value, fd = item(app.D.fundamentals || {}, sym);
     setText($("#fd-asof"), app.D.asOf ? "As of " + app.D.asOf : "");
@@ -3579,6 +3779,38 @@
       { sect: "Actions", label: "Export positions CSV", run: exportPositions }
     ];
   }
+  function update(payload) {
+    initState(payload);
+    configureFormat(app.cfg);
+    app.still = true;
+    try {
+      keepPlace(() => {
+        drawShell();
+        brandParent((app.D.kpi || {}).dayChangePct);
+        renderKPIs();
+        renderMarkets();
+        renderReturns();
+        syncPVRange(true);
+        renderPV();
+        renderAlloc();
+        renderTable();
+        renderAttribution();
+        renderWaterfall();
+        renderRisk();
+        syncPriceChart();
+        renderLatestPrices();
+        drawMovers();
+        renderStats();
+        drawAlerts();
+        if (wasShown("fundamentals")) syncFundamentals();
+        if (wasShown("history")) renderHistory();
+        refreshDrawer();
+      });
+    } finally {
+      app.still = false;
+    }
+    flashChangedPrices();
+  }
   function mount(payload) {
     beginMount();
     initState(payload);
@@ -3627,9 +3859,9 @@
     const refreshed = session.take("pdb_refreshed");
     if (app.D.pricesPending) {
       toast("New prices are loading…");
-      session.set("pdb_refreshed", "1");
     } else if (refreshed) toast("Updated just now");
     flashChangedPrices();
+    initLive(app.D, update);
   }
   mount(typeof DATA !== "undefined" ? DATA : {});
 })();

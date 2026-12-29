@@ -1,28 +1,31 @@
 // Entry point. Bundled by build.mjs into app.js (an IIFE), which shell.html
-// runs after `const DATA = <payload>` - one mount per frame, because Streamlit
-// builds a fresh iframe on every rerun.
+// runs after `const DATA = <payload>`: one mount per frame. Newer payloads are
+// drawn into the same frame by update(), so wiring (init*) and drawing (render*,
+// draw*, sync*) are kept apart - only drawing may run twice.
 
 import { $ } from './core/dom.js';
 import { initState, app } from './core/state.js';
 import { configureFormat } from './core/format.js';
 import { beginMount, onParent, fitFrame, brandParent, session } from './core/host.js';
+import { keepPlace } from './core/keep.js';
+import { initLive } from './core/live.js';
 import { initToast, toast } from './ui/toast.js';
 import { initTheme, onThemeChange, toggleTheme } from './ui/theme.js';
-import { initShell, initRefresh } from './ui/shell.js';
-import { initNav, switchView, goTo, onFirstShow, currentView, restoreView, VIEWS } from './ui/nav.js';
-import { initDrawer, openDrawer, setDrawerHooks } from './ui/drawer.js';
+import { initShell, drawShell, initRefresh } from './ui/shell.js';
+import { initNav, switchView, goTo, onFirstShow, wasShown, currentView, restoreView, VIEWS } from './ui/nav.js';
+import { initDrawer, openDrawer, refreshDrawer, setDrawerHooks } from './ui/drawer.js';
 import { initPalette, isPaletteOpen } from './ui/cmdk.js';
 import { initFolds } from './ui/folds.js';
 import { renderKPIs } from './views/kpis.js';
 import { renderMarkets, renderReturns, renderAlloc, renderTable, renderAttribution, renderWaterfall,
   initPortfolioControls, flashChangedPrices } from './views/portfolio.js';
-import { initPVRange, renderPV } from './views/pv-chart.js';
+import { initPVRange, syncPVRange, renderPV } from './views/pv-chart.js';
 import { renderRisk } from './views/risk.js';
-import { initPriceChart, renderLatestPrices } from './views/price-chart.js';
+import { initPriceChart, syncPriceChart, renderLatestPrices } from './views/price-chart.js';
 import { renderStats } from './views/stats.js';
-import { initMovers, renderHeat } from './views/movers.js';
-import { initAlerts, markAllRead } from './views/alerts.js';
-import { renderFundamentals } from './views/fundamentals.js';
+import { initMovers, drawMovers, renderHeat } from './views/movers.js';
+import { initAlerts, drawAlerts, markAllRead } from './views/alerts.js';
+import { renderFundamentals, syncFundamentals } from './views/fundamentals.js';
 import { renderHistory, exportPositions } from './views/history.js';
 
 function openFundamentalsFor(sym) {
@@ -40,6 +43,28 @@ function staticCommands(refreshBtn) {
     { sect: 'Actions', label: 'Mark all alerts read', run: markAllRead },
     { sect: 'Actions', label: 'Export positions CSV', run: exportPositions },
   ];
+}
+
+/** Draw a newer payload into the open page, leaving the reader where they are:
+ *  same pane, scroll position, range, sort, filters and open drawer. */
+export function update(payload) {
+  initState(payload);
+  configureFormat(app.cfg);
+  app.still = true;
+  try {
+    keepPlace(() => {
+      drawShell();
+      brandParent((app.D.kpi || {}).dayChangePct);
+      renderKPIs(); renderMarkets(); renderReturns(); syncPVRange(true); renderPV(); renderAlloc();
+      renderTable(); renderAttribution(); renderWaterfall(); renderRisk();
+      syncPriceChart(); renderLatestPrices();
+      drawMovers(); renderStats(); drawAlerts();
+      if (wasShown('fundamentals')) syncFundamentals();
+      if (wasShown('history')) renderHistory();
+      refreshDrawer();
+    });
+  } finally { app.still = false; }
+  flashChangedPrices();
 }
 
 export function mount(payload) {
@@ -81,12 +106,12 @@ export function mount(payload) {
   restoreView();
   const refreshed = session.take('pdb_refreshed');
   if (app.D.pricesPending) {
-    // Drawn from the stored payload while the server prepares newer prices; it
-    // redraws the page when they are ready, and that mount says "Updated".
+    // Drawn from the stored payload while the server prepares newer prices;
+    // core/live.js draws them when they are ready and says "Updated".
     toast('New prices are loading…');
-    session.set('pdb_refreshed', '1');
   } else if (refreshed) toast('Updated just now');
   flashChangedPrices();
+  initLive(app.D, update);
 }
 
 mount(typeof DATA !== 'undefined' ? DATA : {});

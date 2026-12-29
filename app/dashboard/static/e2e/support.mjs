@@ -29,7 +29,7 @@ export async function dashboardFrame(page) {
     for (const f of page.frames()) {
       if (f === page.mainFrame()) continue;
       try {
-        if (await f.evaluate(() => document.querySelectorAll('[data-rail-nav] .nav a').length > 0 && !window.__e2eRetired)) {
+        if (await f.evaluate(() => document.querySelectorAll('[data-rail-nav] .nav a').length > 0)) {
           found = f;
           return true;
         }
@@ -62,11 +62,6 @@ export async function openSession(page, path = '/') {
       expect(errors, `${step}: uncaught errors in the page or the dashboard frame`).toEqual([]);
     },
   };
-}
-
-/** Mark a frame so a later lookup can tell a remount from the same document. */
-export async function retire(frame) {
-  await frame.evaluate(() => { window.__e2eRetired = true; });
 }
 
 /** Wait for the native page whose heading is nav.json's label for `id`. */

@@ -719,7 +719,7 @@ def test_news_fetch_runs_in_the_background_and_lands_without_another_click(
     assert time.monotonic() - t0 < 15, "the refresh waited for the fetch"
     assert native_jobs.status("news").running and len(fake.calls) == 1
     # The page that asked is polling the job (a timed fragment rerun).
-    assert polls and polls[-1] == pytest.approx(2.0)
+    assert polls and pytest.approx(2.0) in polls
     assert "W5 fresh headline" not in _srcdoc(at)
 
     # Another browser session asks too: nothing new starts.

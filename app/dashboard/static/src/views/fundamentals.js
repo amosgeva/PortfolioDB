@@ -2,7 +2,7 @@
 // earnings, filings, insider activity and institutional holders. Rendered on
 // first visit (it is the heaviest view and most sessions never open it).
 
-import { $, setText } from '../core/dom.js';
+import { $, setText, fillSelect } from '../core/dom.js';
 import { html, setHTML, safeUrl } from '../core/html.js';
 import { app } from '../core/state.js';
 import * as F from '../core/format.js';
@@ -60,15 +60,23 @@ function upcomingCard(sym) {
   return html`<section class="card" style="margin-top:20px" data-upcoming-card><div class="card__bd" style="display:flex;gap:32px;flex-wrap:wrap">${earn}${exd}</div></section>`;
 }
 
+let wired = false;
+
+/** A live update: offer the new universe, keep the symbol being read. */
+export function syncFundamentals() {
+  const sel = $('#fd-symbol');
+  if (sel) fillSelect(sel, app.D.fdUniverse || []);
+  renderFundamentals();
+}
+
 export function renderFundamentals() {
   const sel = $('#fd-symbol'), host = $('#fd-body');
   if (!sel || !host) return;
   if (!sel.options.length) {
-    // DOM nodes, not markup - new Option() sets text as text.
-    sel.replaceChildren();
-    (app.D.fdUniverse || []).forEach((s) => sel.appendChild(new Option(s, s)));
+    fillSelect(sel, app.D.fdUniverse || []);
     if (app.D.fdDefault) sel.value = app.D.fdDefault;
-    sel.addEventListener('change', renderFundamentals);
+    // Once only: an empty universe comes through here on every draw.
+    if (!wired) { wired = true; sel.addEventListener('change', renderFundamentals); }
   }
   const sym = sel.value, fd = item(app.D.fundamentals || {}, sym);
   setText($('#fd-asof'), app.D.asOf ? 'As of ' + app.D.asOf : '');

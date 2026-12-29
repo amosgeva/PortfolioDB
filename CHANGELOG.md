@@ -16,6 +16,21 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+### Added
+
+- **An open dashboard updates itself.** New prices, trades and cash entries
+  appear within seconds of being ready, without a click. The numbers change in
+  place: the scroll position, the open pane and drawer, chart ranges, sorting
+  and filters stay as they were. An update waits up to 10 seconds while you read
+  a point on a chart or select text. With `PORTFOLIODB_DASHBOARD_PREBUILD=0`
+  the page updates on Refresh only, unless another open page caused a rebuild.
+
+### Changed
+
+- **Refresh no longer replaces the page.** It draws into the open one and keeps
+  your place. If a background update fails, the page keeps its last figures and
+  goes on trying; a click on Refresh reports the error.
+
 ### Fixed
 
 - **Refresh no longer waits when prices have just been collected.** A click in
@@ -25,7 +40,8 @@ needs a schema step says so under **Upgrading**.
   ledger change still never shows an older payload.
 - **The benchmark collection no longer looks like a ledger change.** Every run
   rewrote its `instruments` rows with the values they already had, which made
-  the next Refresh wait for a full rebuild. Only a changed flag is written now.
+  the next Refresh wait for a full rebuild. Only a changed flag is written now,
+  and the dashboard waits for the run to end instead of rebuilding per price.
 - **A redraw the server starts keeps the open pane.** After a background news
   fetch the page went back to the pane it was first opened on.
 

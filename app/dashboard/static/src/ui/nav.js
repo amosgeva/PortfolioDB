@@ -55,6 +55,8 @@ export function renderNav() {
 const firstShow = new Map();
 /** Run `fn` the first time `view` is opened (lazy, expensive renders). */
 export function onFirstShow(view, fn) { firstShow.set(view, fn); }
+/** False while `view` has never been opened, so its lazy render is still due. */
+export function wasShown(view) { return !firstShow.has(view); }
 
 export function currentView() {
   const p = $('.view.is-active');

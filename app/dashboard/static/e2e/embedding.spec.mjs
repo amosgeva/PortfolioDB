@@ -6,8 +6,8 @@
 //  * the private Streamlit selectors core/host.js depends on still match the
 //    page Streamlit renders - checked by name, so an upgrade that renames one
 //    fails here with the selector and the feature it breaks;
-//  * a soft refresh is a rerun that remounts the frame, without a page load
-//    and without the parent collecting listeners from every dead frame;
+//  * a refresh, or a change made elsewhere, is drawn into the same document:
+//    no remount, no page load, the pane and the scroll position kept;
 //  * the frame sizes itself to the viewport, and it - not the page - scrolls;
 //  * the theme reaches the page behind the frame and the native pages;
 //  * rail and tab-bar navigation crosses between the two renderers inside one
@@ -18,10 +18,11 @@ import { test, expect } from '@playwright/test';
 import { STREAMLIT } from '../src/core/host.js';
 import {
   DASHBOARD_PASSWORD, NAV, NATIVE_VIEWS, FRAME_VIEWS, RAIL_BREAKPOINT, isNarrow,
-  openSession, dashboardFrame, retire, expectNativePage, frameRailClick, nativeNavClick,
+  openSession, dashboardFrame, expectNativePage, frameRailClick, nativeNavClick,
 } from './support.mjs';
 
 const parentListeners = (page) => page.evaluate(() => (window.__pdbHostListeners || []).map((l) => l.type).sort());
+const LISTENERS = ['pdb-feed', 'popstate', 'resize'];
 
 /** Go from the dashboard frame to a native page through the frame's rail. */
 async function frameToNative(page, frame, id) {
@@ -95,26 +96,63 @@ test('the frame sizes itself to the viewport and scrolls inside, not the page', 
   await expect.poll(async () => Math.round((await iframe.boundingBox()).height), 'the frame did not follow a viewport resize').toBe(shorter.height);
 });
 
-test('a soft refresh remounts the frame in the same session without collecting listeners', async ({ page }) => {
-  const session = await openSession(page);
-  let frame = session.frame;
-  expect(await parentListeners(page), 'listeners on the parent after the first mount').toEqual(['popstate', 'resize']);
+/** The scroll position, and a marker only this document carries. */
+const place = (frame) => frame.evaluate(() => ({ y: window.scrollY, same: window.__e2eSame === true }));
 
-  // Leave the default pane, so the refresh has a pane to restore.
+test('a soft refresh keeps the document, the pane and the scroll position', async ({ page }) => {
+  const session = await openSession(page);
+  const { frame } = session;
+  expect(await parentListeners(page), 'listeners on the parent after the first mount').toEqual(LISTENERS);
+
   const target = NAV.tabbar.frame[1];
   const tab = isNarrow(page) ? `.tabbar [data-tab="${target}"]` : `.nav a[data-view="${target}"]`;
   await frame.locator(tab).click();
   await expect(frame.locator('.view.is-active')).toHaveAttribute('data-view-pane', target);
+  await frame.evaluate(() => { window.__e2eSame = true; window.scrollTo(0, 120); });
+  const before = await place(frame);
+  expect(before.y, 'the pane does not scroll, so the check proves nothing').toBeGreaterThan(0);
 
   for (let i = 1; i <= 3; i++) {
-    await retire(frame);
-    await frame.locator('[data-refresh]').click();
-    frame = await dashboardFrame(page);   // a new document, not the retired one
-    await expect(frame.locator('.toast'), `refresh ${i}: no "Updated just now" from the new mount`).toContainText('Updated just now');
-    await expect(frame.locator('.view.is-active'), `refresh ${i}: the pane was not restored`).toHaveAttribute('data-view-pane', target);
-    expect(await parentListeners(page), `refresh ${i}: the parent collected listeners from a dead frame`).toEqual(['popstate', 'resize']);
+    await frame.evaluate(() => { document.querySelector('.toast span').textContent = ''; });
+    // Not locator.click(): it would scroll the button into view first.
+    await frame.evaluate(() => document.querySelector('[data-refresh]').click());
+    await expect(frame.locator('.toast'), `refresh ${i}: no "Updated just now"`).toContainText('Updated just now');
+    expect(await place(frame), `refresh ${i}: the frame was replaced or it moved`).toEqual(before);
+    await expect(frame.locator('.view.is-active'), `refresh ${i}: the pane changed`).toHaveAttribute('data-view-pane', target);
+    expect(await parentListeners(page), `refresh ${i}: the parent collected listeners`).toEqual(LISTENERS);
     await session.check(`refresh ${i}`);
   }
+});
+
+test('a change made in another session appears without a click, and nothing moves', async ({ page, browser }) => {
+  const session = await openSession(page);
+  const { frame } = session;
+  const total = frame.locator('#kpi-cash');
+  const before = await total.textContent();
+  await frame.locator('#holdings .sym-open, #holdings-cards [data-sym]').locator('visible=true').first().click();
+  await expect(frame.locator('[data-drawer]')).toHaveClass(/\bopen\b/);
+  await frame.evaluate(() => { window.__e2eSame = true; window.scrollTo(0, 300); });
+  const at = await place(frame);
+
+  const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const writer = await other.newPage();
+    await writer.goto('/?view=manage');
+    await expectNativePage(writer, 'manage');
+    await writer.locator('.st-key-m2_unlock_pw input').fill(DASHBOARD_PASSWORD);
+    await writer.locator('.st-key-m2_unlock_submit button').click();
+    await expect(writer.locator('.m2-gate .m2-tag')).toHaveText('unlocked');
+    await writer.locator('[data-baseweb="tab"], [role="tab"]').filter({ hasText: /cash/i }).first().click();
+    await writer.locator('.st-key-m2_cash_new input').fill(`E2E ${page.viewportSize().width}`);
+    await writer.locator('.st-key-m2_cash_amt input').fill('1234.56');
+    await writer.locator('.st-key-m2_cash_submit button').click();
+    await expect(total, 'the open page did not follow the database').not.toHaveText(before, { timeout: 40_000 });
+  } finally { await other.close(); }
+
+  expect(await place(frame), 'the frame was replaced or it moved').toEqual(at);
+  await expect(frame.locator('[data-drawer]'), 'the open drawer closed').toHaveClass(/\bopen\b/);
+  expect(await parentListeners(page)).toEqual(LISTENERS);
+  await session.check('live update');
 });
 
 test('the theme toggle themes the frame, the page behind it and the native pages', async ({ page }) => {
@@ -151,7 +189,7 @@ test('rail and tab bar cross between the two renderers in one Streamlit session'
     await expect(page.locator('.st-key-m2_tabbar'), `native tab bar visibility at ${page.viewportSize().width}px`).toBeVisible({ visible: narrow });
     await session.check(`frame rail -> ${v.id}`);
     session.frame = await nativeToFrame(page);
-    expect(await parentListeners(page), `${v.id} round trip: the parent collected listeners`).toEqual(['popstate', 'resize']);
+    expect(await parentListeners(page), `${v.id} round trip: the parent collected listeners`).toEqual(LISTENERS);
     await session.check(`${v.id} -> frame`);
   }
 
