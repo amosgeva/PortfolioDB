@@ -42,7 +42,7 @@ export function updClock() {
   }
 }
 
-function initStatus() {
+function drawStatus() {
   $all('[data-asof]').forEach((e) => { e.textContent = app.D.asOf || '—'; });
   const snapEl = $('[data-snap]');
   if (snapEl) {
@@ -95,7 +95,7 @@ function initRail() {
   });
 }
 
-function initTape() {
+function drawTape() {
   const track = $('[data-tape]');
   const syms = (app.D.tapeSyms || []).filter((s) => get(s));
   if (track && syms.length) {
@@ -105,6 +105,8 @@ function initTape() {
     });
     setHTML(track, html`<span style="display:inline-flex">${items}</span><span style="display:inline-flex" aria-hidden="true">${items}</span>`);
   }
+}
+function initTape() {
   const tape = $('.tape');
   if (tape) {
     tape.title = 'Click to pause / resume';
@@ -112,7 +114,7 @@ function initTape() {
   }
 }
 
-function initWatchlist() {
+function drawWatchlist() {
   const el = $('[data-watchlist]');
   if (!el) return;
   const wl = (app.D.watchSyms || []).filter((s) => get(s));
@@ -142,20 +144,23 @@ export function initRefresh(currentView) {
   if (!btn) return null;
   btn.addEventListener('click', () => {
     toast('Refreshing…');
-    // Prefer a soft rerun (clears the data cache over the websocket, no F5);
-    // the freshly mounted frame restores the pane from session storage.
+    // Prefer a soft rerun over the websocket: the answer arrives as a live
+    // update (core/live.js). A frame that is replaced after all restores its
+    // pane from session storage.
     if (softRefresh(currentView())) return;
     topNavigate('?view=' + currentView() + '&r=' + Date.now());
   });
   return btn;
 }
 
+/** Everything in the shell that comes from the payload. */
+export function drawShell() { drawStatus(); drawTape(); drawWatchlist(); }
+
 export function initShell() {
   updClock();
   setInterval(updClock, 1000);
-  initStatus();
+  drawShell();
   initRail();
   initTape();
-  initWatchlist();
   labelSections();
 }

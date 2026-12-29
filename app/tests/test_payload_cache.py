@@ -181,6 +181,19 @@ def test_a_reader_does_not_wait_for_new_prices_and_is_told_when_they_land(src):
     assert landed.payload["n"] == 2
 
 
+def test_newer_is_true_only_for_a_payload_that_is_ready(src):
+    c = src.cache()
+    assert not c.newer(0)                       # nothing built yet
+    shown = c.read()
+    assert not c.newer(shown.version)
+    src.now += pc.MAX_AGE_S
+    assert not c.newer(shown.version)           # old, but there is nothing better
+    c.read()
+    assert c.newer(shown.version)
+    c.clear()
+    assert not c.newer(shown.version)
+
+
 def test_a_pending_payload_is_never_past_the_ledger_or_the_age_limit(src, monkeypatch):
     c = src.cache(prebuild=True)
     monkeypatch.setattr(c, "_ensure_thread", lambda: None)    # a thread that never delivers
@@ -268,6 +281,19 @@ def test_a_benchmark_run_that_changes_no_flag_is_not_an_edit(conn, monkeypatch):
     market_overview.sync_flags(conn)
     conn.commit()
     assert pc.read_fingerprint(conn).ledger != flagged
+
+
+def test_a_benchmark_run_counts_as_collecting_while_it_holds_its_lock(conn):
+    import snapshot_prices
+
+    assert pc.COLLECTOR_LOCK_NAMESPACE == snapshot_prices.LOCK_NAMESPACE
+    assert not pc.read_fingerprint(conn).collecting
+    key = (snapshot_prices.LOCK_NAMESPACE, snapshot_prices.LOCK_BENCHMARKS)
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_lock(%s, %s)", key)
+        assert pc.read_fingerprint(conn).collecting
+        cur.execute("SELECT pg_advisory_unlock(%s, %s)", key)
+    assert not pc.read_fingerprint(conn).collecting
 
 
 def test_a_price_backfill_and_a_run_are_seen(conn):

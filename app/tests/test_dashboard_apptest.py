@@ -14,12 +14,14 @@ Refresh, in a locked session, which writes nothing and starts no news fetch.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from dashboard import payload_cache
 from db import connect_for_tests
 
 SCRIPT = Path(__file__).resolve().parent.parent / "streamlit_app.py"
@@ -84,14 +86,67 @@ def test_portfolio_view_embeds_the_live_payload():
     assert '"stocks":' in html
 
 
-def test_refresh_redraws_the_page_even_when_nothing_changed():
-    # Streamlit keeps an iframe whose HTML is identical, so without something
-    # new in it a click on Refresh never got its "Updated" confirmation.
-    at = _run("portfolio")
-    before = at.get("iframe")[0].proto.srcdoc
-    at.button(key="bg_refresh").click().run()
+def _frames(at: AppTest) -> list[str]:
     assert not at.exception, [e.value for e in at.exception]
-    clicked = at.get("iframe")[0].proto.srcdoc
-    assert clicked != before
-    at.run()   # any other rerun leaves the frame alone
-    assert at.get("iframe")[0].proto.srcdoc == clicked
+    return [f.proto.srcdoc for f in at.get("iframe")]
+
+
+def _message(feed: str) -> dict:
+    return json.loads(feed.split('id="pdb-feed">')[1].split("</script>")[0])
+
+
+def test_refresh_answers_beside_the_frame_and_leaves_it_alone():
+    # Streamlit keeps an iframe whose HTML is identical: that is what keeps the
+    # reader's place. The answer to a click goes to the hidden feed frame.
+    at = _run("portfolio")
+    (frame,) = _frames(at)
+    at.button(key="bg_refresh").click().run()
+    kept, feed = _frames(at)
+    assert kept == frame
+    first = _message(feed)
+    assert first["checkedAt"]
+    assert first["payload"] is None    # nothing changed: only the confirmation
+    at.run()                           # any other rerun repeats the same message
+    assert _frames(at) == [frame, feed]
+    at.button(key="bg_refresh").click().run()
+    assert _message(_frames(at)[1])["checkedAt"] != first["checkedAt"]
+
+
+def test_a_newer_payload_goes_to_the_open_frame(monkeypatch):
+    at = _run("portfolio")
+    (frame,) = _frames(at)
+    real = payload_cache.PayloadCache.read
+
+    def newer(self):
+        found = real(self)
+        news = [{"sym": "X", "title": "</script><b>new</b>"}]
+        return payload_cache.Read({**found.payload, "news": news}, found.version + 1)
+
+    monkeypatch.setattr(payload_cache.PayloadCache, "read", newer)
+    at.run()
+    kept, feed = _frames(at)
+    assert kept == frame
+    assert "</script><b>" not in feed
+    message = _message(feed)
+    assert message["payload"]["news"][0]["title"] == "</script><b>new</b>"
+    assert message["checkedAt"] is None
+
+
+def test_a_failed_live_update_keeps_the_page_and_a_failed_click_reports(monkeypatch):
+    at = _run("portfolio")
+    frames = _frames(at)
+
+    def down(self):
+        raise RuntimeError("database is away")
+
+    monkeypatch.setattr(payload_cache.PayloadCache, "read", down)
+    at.session_state["_live_rerun"] = True
+    at.run()
+    assert _frames(at) == frames
+    assert not at.error
+    at.button(key="bg_refresh").click().run()
+    assert any("database is away" in e.value for e in at.error)
+    monkeypatch.undo()
+    at.run()
+    assert not at.error
+    assert '"stocks":' in _frames(at)[0]

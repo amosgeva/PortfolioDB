@@ -1,7 +1,7 @@
 // Everything the front end knows about the page that embeds it.
 //
-// The dashboard runs in a same-origin iframe that Streamlit re-creates on every
-// rerun. A handful of features need the parent page: the soft refresh clicks a
+// The dashboard runs in a same-origin iframe that Streamlit re-creates whenever
+// its HTML changes or a native page was open in between. A handful of features need the parent page: the soft refresh clicks a
 // hidden native button, the frame sizes itself to the parent viewport, the URL
 // is kept in step with the active view, and the tab title/favicon carry the
 // day's P&L. Those touch Streamlit's DOM, which is not a public API, so every
@@ -23,6 +23,8 @@ export const STREAMLIT = {
   refreshButton: '.st-key-bg_refresh button',
   // The flex item that reserves st.iframe's server-side height.
   elementContainer: '[data-testid="stElementContainer"]',
+  // st.container(key="pdb_feed"): the hidden frame live updates arrive in.
+  feed: '.st-key-pdb_feed iframe',
   // st.button(key="pdb_nav_<view>") per native page: a rerun in the same
   // session, so the unlock and form state survive (the fix for audit N-5).
   navButton: (view) => '.st-key-pdb_nav_' + view + ' button',

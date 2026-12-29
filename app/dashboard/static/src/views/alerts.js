@@ -141,19 +141,23 @@ export function markAllRead() {
   toast('All notifications marked read');
 }
 
-export function initAlerts() {
+export function drawAlerts() {
   const alerts = Array.isArray(app.D.alerts) ? app.D.alerts : [];
   const news = Array.isArray(app.D.news) ? app.D.news : [];
   // Triggered first, then watching, then headlines.
   const al = alertItems(alerts, readSet()).sort((a, b) => Number(b.triggered) - Number(a.triggered));
   items = al.concat(newsItems(news));
+  renderAlertList();
+  renderUpcoming();
+  renderFeed();
+}
+
+export function initAlerts() {
   const chips = $all('[data-filter]');
   chips.forEach((chip) => chip.addEventListener('click', () => { state.filter = chip.dataset.filter; activate(chips, chip); renderFeed(); }));
   const ma = $('#mark-all');
   if (ma) ma.addEventListener('click', markAllRead);
   const manage = $('[data-manage-alerts]');
   if (manage) manage.addEventListener('click', () => goNative('manage'));
-  renderAlertList();
-  renderUpcoming();
-  renderFeed();
+  drawAlerts();
 }

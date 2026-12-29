@@ -89,6 +89,7 @@ function renderChips() {
   const host = $('#sector-chips');
   if (!host) return;
   const chips = ['All'].concat(sectors());
+  if (!chips.includes(heatState.sector)) heatState.sector = 'All';
   setHTML(host, html`${chips.map((c) => html`<button type="button" class="chip ${c === heatState.sector ? 'is-active' : ''}" data-sector="${c}" aria-pressed="${String(c === heatState.sector)}">${c}</button>`)}`);
   $all('[data-sector]', host).forEach((b) => b.addEventListener('click', () => {
     heatState.sector = b.getAttribute('data-sector'); renderChips(); renderHeat();
@@ -104,8 +105,10 @@ function renderBreadth() {
   setHTML($('#breadth-legend'), html`<span class="up">▲ ${adv} advancing</span><span style="color:var(--muted)">● ${unch} flat</span><span class="down">▼ ${dec} declining</span>`);
 }
 
+export function drawMovers() { renderMovers(); renderChips(); renderHeat(); renderBreadth(); }
+
 export function initMovers() {
-  renderMovers(); renderChips(); renderHeat(); renderBreadth();
+  drawMovers();
   const search = $('#mv-search');
   if (search) search.addEventListener('input', () => { heatState.query = search.value.trim(); renderHeat(); });
 }

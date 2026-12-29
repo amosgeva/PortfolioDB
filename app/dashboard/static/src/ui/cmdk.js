@@ -1,5 +1,6 @@
 // Command palette (Ctrl+K): symbols, views and actions.
 
+import { focusMark } from '../core/keep.js';
 import { $, $all, trapTab } from '../core/dom.js';
 import { html, setHTML } from '../core/html.js';
 import { list } from '../core/state.js';
@@ -45,7 +46,7 @@ function run(i) { const c = item(items, i); closePalette(); if (c) c.run(); }
 
 export function openPalette() {
   if (!cmdk) return;
-  prevFocus = document.activeElement;
+  prevFocus = focusMark(document.activeElement);
   cmdk.classList.add('open'); input.value = ''; sel = 0; render(); input.focus();
 }
 export function closePalette() {
@@ -53,7 +54,7 @@ export function closePalette() {
   cmdk.classList.remove('open');
   // A command that moves the user takes focus afterwards, which is why run()
   // closes before it runs.
-  if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) { /* gone */ } }
+  if (prevFocus) prevFocus();
   prevFocus = null;
 }
 

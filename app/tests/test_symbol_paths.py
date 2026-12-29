@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+import re
 from pathlib import Path
 
 import pytest
@@ -73,4 +74,6 @@ def test_dashboard_builds_symbol_options_as_dom_nodes():
     `'<option value="' + x` interpolation may come back anywhere in app.js."""
     src = (Path(__file__).resolve().parents[1] / "dashboard" / "static" / "app.js").read_text(encoding="utf-8")
     assert "'<option value=\"' +" not in src
-    assert src.count("new Option(s, s)") >= 2
+    # One helper builds the options, and both symbol lists go through it.
+    assert src.count("new Option(v, v)") == 1
+    assert len(re.findall(r"(?<!function )fillSelect\(", src)) >= 2

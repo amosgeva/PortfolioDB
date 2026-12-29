@@ -115,7 +115,7 @@ export function renderPV() {
 
   // draw-in: reveal the line along its own length on (re)render
   const lineEl = host.querySelector('.pv-line');
-  if (lineEl && !prefersReducedMotion() && lineEl.getTotalLength) {
+  if (lineEl && !app.still && !prefersReducedMotion() && lineEl.getTotalLength) {
     try {
       const L = lineEl.getTotalLength();
       lineEl.style.strokeDasharray = L + ' ' + L;
@@ -144,7 +144,8 @@ export function renderPV() {
 
 // Ranges with no snapshots are disabled rather than silently drawn from a wider
 // window, and the narrowest one that has data starts active.
-export function initPVRange() {
+// A live update keeps the chosen range as long as it still has data.
+export function syncPVRange(keep) {
   const chips = $all('#pv-chips [data-range]');
   let firstWithData = null;
   chips.forEach((c) => {
@@ -154,6 +155,12 @@ export function initPVRange() {
       : fellBack(c.dataset.range) ? 'Less than a year of snapshots: this shows all history' : '';
     if (has && !firstWithData) firstWithData = c;
   });
-  if (firstWithData) { pvRange = firstWithData.dataset.range; activate(chips, firstWithData); }
+  const chosen = keep ? chips.find((c) => c.dataset.range === pvRange && !c.disabled) : null;
+  const on = chosen || firstWithData;
+  if (on) { pvRange = on.dataset.range; activate(chips, on); }
+}
+export function initPVRange() {
+  syncPVRange(false);
+  const chips = $all('#pv-chips [data-range]');
   chips.forEach((b) => b.addEventListener('click', () => { pvRange = b.dataset.range; activate(chips, b); renderPV(); }));
 }

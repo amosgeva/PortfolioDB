@@ -21,12 +21,16 @@ function setKpi(id, txt, dir) {
 }
 function muted(text) { return html`<span style="color:var(--muted)">${text}</span>`; }
 
+let counting = 0;
 function countUp(el, target, fmt) {
   if (!el) return;
-  if (prefersReducedMotion() || !window.requestAnimationFrame) { el.textContent = fmt(target); return; }
+  counting += 1;                 // stops a count still running from an earlier draw
+  const mine = counting;
+  if (app.still || prefersReducedMotion() || !window.requestAnimationFrame) { el.textContent = fmt(target); return; }
   const from = target * 0.985, dur = 700;
   let t0 = null;
   function step(t) {
+    if (mine !== counting) return;
     if (t0 == null) t0 = t;
     let f = Math.min(1, (t - t0) / dur); f = 1 - Math.pow(1 - f, 3);
     el.textContent = fmt(from + (target - from) * f);

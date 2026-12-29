@@ -3,6 +3,7 @@
 // [data-kpi] trigger, and the focus trap shared with the command palette.
 
 import { $, $all, trapTab } from '../core/dom.js';
+import { focusMark } from '../core/keep.js';
 import { html, setHTML, safeUrl } from '../core/html.js';
 import { app, get, holdingRows, totals, lotTotal } from '../core/state.js';
 import * as F from '../core/format.js';
@@ -16,6 +17,8 @@ import { researchLinks, isFund } from '../core/research.js';
 import { eventsFor, dayLabel, whenLabel, earningsLabel } from '../core/events.js';
 
 let el, scrim, hd, bd, foot, prevFocus = null;
+// Draws what is open again from the current payload; null when closed.
+let redraw = null;
 const hooks = { switchView: () => {}, openFundamentalsFor: () => {}, isPaletteOpen: () => false };
 export function setDrawerHooks(h) {
   hooks.switchView = h.switchView;
@@ -27,15 +30,24 @@ export function isOpen() { return Boolean(el && el.classList.contains('open')); 
 
 function show(label) {
   el.setAttribute('aria-label', label);
-  prevFocus = document.activeElement;
+  if (!isOpen()) prevFocus = focusMark(document.activeElement);
   el.classList.add('open'); scrim.classList.add('show');
   bd.scrollTop = 0;
   el.focus();
 }
 export function closeDrawer() {
   if (!isOpen()) return;
+  redraw = null;
   el.classList.remove('open'); scrim.classList.remove('show');
-  if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) { /* element gone */ } }
+  if (prevFocus) prevFocus();
+}
+
+/** New figures in an open drawer, at the same scroll position. */
+export function refreshDrawer() {
+  if (!isOpen() || !redraw) return;
+  const y = bd.scrollTop;
+  redraw();
+  bd.scrollTop = y;
 }
 
 function chartHTML(sym) {
@@ -66,8 +78,14 @@ function chartHTML(sym) {
 function box(l, v, cls) { return html`<div><div class="l">${l}</div><div class="v${cls ? ' ' + cls : ''}">${v}</div></div>`; }
 
 export function openDrawer(sym) {
+  if (!drawSymbol(sym)) return;
+  redraw = () => drawSymbol(sym);
+  show(sym + ' details');
+}
+
+function drawSymbol(sym) {
   const s = get(sym);
-  if (!s || !el) return;
+  if (!s || !el) return false;
   const h = (app.D.holdings || []).find((x) => x.sym === sym) || null;
   setHTML(hd, html`${symBadge(sym)}<span class="nm"><b>${sym}</b><span>${(s.name || sym) + ' · ' + (s.sector || '—')}</span></span><button type="button" class="iconbtn drawer__close" data-drawer-close aria-label="Close">${X_ICON}</button>`);
   const parts = [html`<div style="display:flex;align-items:baseline;gap:12px"><span class="drawer__px">${F.money(s.price)}</span><span class="num ${F.chgCls(s.dayPct)}" style="font-size:var(--fs-base);font-weight:600">${F.pct(s.dayPct)} today</span></div>`];
@@ -110,10 +128,17 @@ export function openDrawer(sym) {
   $all('[data-drawer-close]', el).forEach((b) => b.addEventListener('click', closeDrawer));
   const fdBtn = $('[data-drawer-fd]', foot);
   if (fdBtn) fdBtn.addEventListener('click', () => { closeDrawer(); hooks.openFundamentalsFor(sym); });
-  show(sym + ' details');
+  return true;
 }
 
 export function openEvidence(key) {
+  const title = drawEvidence(key);
+  if (!title) return;
+  redraw = () => drawEvidence(key);
+  show(title + ' — how this is calculated');
+}
+
+function drawEvidence(key) {
   const ev = kpiEvidence(key, {
     goHoldings: () => {
       closeDrawer();
@@ -122,7 +147,7 @@ export function openEvidence(key) {
     },
     goView: (v) => { closeDrawer(); hooks.switchView(v); },
   });
-  if (!ev || !el) return;
+  if (!ev || !el) return null;
   setHTML(hd, html`<span class="nm"><b>${ev.title}</b><span class="ev-hd-sub">how this is calculated</span></span><span class="drawer__px num">${ev.value}</span><button type="button" class="iconbtn drawer__close" data-drawer-close aria-label="Close">${X_ICON}</button>`);
   // The rows are a decomposition too, so they get the same reconciliation note
   // when their printed values do not sum to the printed total.
@@ -131,7 +156,7 @@ export function openEvidence(key) {
   $all('[data-drawer-close]', el).forEach((b) => b.addEventListener('click', closeDrawer));
   const rb = $('[data-ev-route]', foot);
   if (rb && ev.route) rb.addEventListener('click', ev.route.run);
-  show(ev.title + ' — how this is calculated');
+  return ev.title;
 }
 
 export function initDrawer() {

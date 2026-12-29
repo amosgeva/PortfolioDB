@@ -16,11 +16,20 @@ import { item } from '../core/dict.js';
 
 const HINT = 'Use the left and right arrow keys to read each point.';
 
+// The plot whose reading is on screen, and the one a finger left it on. One
+// document listener serves every chart: charts are redrawn by live updates, and
+// a listener per redraw would pile up for as long as the page is open.
+let reading = null, held = null;
+/** True while a chart shows the value under the pointer or the cursor. */
+export function isInspecting() { return Boolean(reading && reading.isConnected); }
+document.addEventListener('pointerdown', (ev) => {
+  if (held && !held.plot.contains(ev.target)) held.hide();
+});
+
 export function attachInspector(o) {
   const { plot, svg, W, H, points, label, tipHTML, cross, cursor, tip, live } = o;
   if (!plot || !svg || !points.length) return null;
   let idx = null;
-  let touchHold = false;
 
   plot.tabIndex = 0;
   plot.setAttribute('role', 'group');
@@ -41,6 +50,7 @@ export function attachInspector(o) {
 
   function show(i, announce) {
     idx = Math.max(0, Math.min(points.length - 1, i));
+    reading = plot;
     const p = item(points, idx);
     cross.setAttribute('x1', p.x); cross.setAttribute('x2', p.x); cross.setAttribute('opacity', '1');
     cursor.setAttribute('cx', p.x); cursor.setAttribute('cy', p.y); cursor.setAttribute('opacity', '1');
@@ -53,7 +63,9 @@ export function attachInspector(o) {
     if (announce && live) live.textContent = label(idx);
   }
   function hide() {
-    idx = null; touchHold = false;
+    idx = null;
+    if (reading === plot) reading = null;
+    if (held && held.plot === plot) held = null;
     cross.setAttribute('opacity', '0'); cursor.setAttribute('opacity', '0'); tip.style.opacity = '0';
   }
   function fromPointer(ev) {
@@ -68,19 +80,16 @@ export function attachInspector(o) {
   });
   plot.addEventListener('pointerdown', (ev) => {
     if (ev.pointerType !== 'touch') return;
-    touchHold = true;
+    held = { plot, hide };
     const i = fromPointer(ev);
     if (i != null) show(i, true);
   });
   plot.addEventListener('pointerleave', (ev) => {
     // A lifted finger fires pointerleave too; the reading should outlast it.
-    if (ev.pointerType === 'touch' && touchHold) return;
+    if (ev.pointerType === 'touch' && held && held.plot === plot) return;
     hide();
   });
   plot.addEventListener('pointercancel', hide);
-  document.addEventListener('pointerdown', (ev) => {
-    if (touchHold && !plot.contains(ev.target)) hide();
-  });
 
   plot.addEventListener('keydown', (e) => {
     const last = points.length - 1;

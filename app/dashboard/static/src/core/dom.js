@@ -21,6 +21,17 @@ export function activate(chips, on) {
   chips.forEach((c) => c.classList.toggle('is-active', c === on));
 }
 
+/** Fill a select with `values`, keeping the choice when it is still offered.
+ *  DOM nodes, not markup: new Option() sets text as text. */
+export function fillSelect(sel, values) {
+  const have = Array.from(sel.options, (o) => o.value);
+  if (have.length === values.length && values.every((v, i) => item(have, i) === String(v))) return;
+  const chosen = sel.value;
+  sel.replaceChildren();
+  values.forEach((v) => sel.appendChild(new Option(v, v)));
+  if (values.some((v) => String(v) === chosen)) sel.value = chosen;
+}
+
 /** Find the element in `root` whose data-sym equals `sym` without building a
  *  selector from it: a symbol is operator-entered text, and a quote in one
  *  would make querySelector throw (or match something else). */

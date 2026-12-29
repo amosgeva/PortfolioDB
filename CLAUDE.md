@@ -200,6 +200,7 @@ Each read compares a fingerprint of the source tables: row counts and row versio
 A background thread does the same ahead of the reader. **Exception:** `PORTFOLIODB_DASHBOARD_PREBUILD=0` turns the thread off.
 **Exception:** prices from a collector run in progress wait for the run to end.
 Right after a run, a page may be drawn with the stored prices, marked `pricesPending`. It redraws itself when the rebuild lands.
+An open page follows the cache by itself: `_watch_for_updates` in `streamlit_app.py` reruns the app when a newer payload is ready.
 When `build_payload_data` starts reading a table, add it to `LEDGER_TABLES`. **Exception:** the per-symbol fundamentals tables have their own 900s cache.
 A figure can be stale by up to those lifetimes.
 
@@ -259,6 +260,8 @@ Any other failure propagates: a transient error that read as "no actions" silent
 Two halves share one Streamlit session.
 - The read-only views (Portfolio through History, Alerts & News) are a custom front end in an iframe (`st.iframe`). It is served from `app/dashboard/static/` (`shell.html`, `app.css`, `app.js`) and cannot write.
 - Its data comes from `dashboard/payload.py`, with the queries in `dashboard/queries.py`.
+- The iframe's HTML stays the same for a whole visit, so Streamlit keeps it mounted. Newer payloads arrive in a second, hidden iframe (`pdb_feed`), and `static/src/core/live.js` draws them in place.
+- In the front end, `init*` functions attach listeners and run once per mount. `render*`, `draw*` and `sync*` functions draw from the payload and run again on every update, so a new view needs its drawing added to both `mount()` and `update()` in `main.js`.
 - Manage, Advisor and Data Health are native Streamlit pages in `modern2_native.py`. Manage has tabs for trades, watchlist, cash, alerts, settings and export.
 - The native pages write through `native_writes.py`, behind the gate in `native_auth.py`.
 - Moving between the halves is a rerun in the same session, so an unlock and form drafts survive.
