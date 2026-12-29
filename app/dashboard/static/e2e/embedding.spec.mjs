@@ -168,8 +168,15 @@ test('the theme toggle themes the frame, the page behind it and the native pages
     'the page behind the frame was not themed (over-scroll would flash)').toBe(bg[after]);
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', after === 'dark' ? '#16181d' : '#ffffff');
 
-  await frameToNative(page, frame, NATIVE_VIEWS[0].id);
+  await frameToNative(page, frame, 'manage');
   await expect(page.locator('html'), 'the native page did not pick up the saved theme').toHaveAttribute('data-theme', after);
+  // Streamlit draws this table on a canvas in its own theme, which followed the
+  // system setting: a dark table on a light page, or the reverse.
+  const grid = page.locator('[data-testid="stDataFrame"] canvas').first();
+  await expect.poll(() => grid.evaluate((c) => {
+    const [r, g, b] = c.getContext('2d').getImageData(6, 60, 1, 1).data;
+    return r + g + b > 384 ? 'light' : 'dark';
+  }), 'the lots table is not in the dashboard theme').toBe(after);
   await check('theme, then native page');
 });
 
@@ -212,7 +219,7 @@ test('both rails list the same entries with the same glyphs', async ({ page }) =
   })));
   expect(frameRail.map((e) => e.id), 'frame rail order').toEqual(NAV.views.map((v) => v.id));
 
-  await frameToNative(page, frame, NATIVE_VIEWS[0].id);
+  await frameToNative(page, frame, 'manage');
   const nativeRail = await page.evaluate(() => Array.from(document.querySelectorAll('.st-key-m2_rail .stButton'), (b) => {
     const key = Array.from(b.closest('[class*="st-key-m2_nav_"]').classList).find((c) => c.startsWith('st-key-m2_nav_'));
     const mask = getComputedStyle(b.querySelector('button'), '::before').getPropertyValue('mask-image') ||

@@ -58,6 +58,13 @@ def test_text_streamlit_colours_from_the_os_theme_follows_the_dashboards():
     assert re.search(r'html:not\(\[data-theme="dark"\]\) \[data-testid="stAlert"\] :is\(p,li\)\{color:var\(--fg\)!important', css)
 
 
+def test_the_theme_script_reaches_the_browser_as_written():
+    # It sits in a plain Python string: a lost backslash would turn the query
+    # pattern into one that never matches, and Streamlit would follow the OS.
+    assert r"/^\(prefers-color-scheme: (dark|light)\)$/" in m2.THEME_SHIM
+    assert "localStorage.setItem" not in m2.THEME_SHIM
+
+
 def test_page_css_carries_the_token_blocks_and_every_token_it_uses():
     css = m2.page_css("manage")
     assert m2.design_tokens_css() in css
