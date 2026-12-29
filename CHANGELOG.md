@@ -16,6 +16,8 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-29
+
 ### Added
 
 - **An open dashboard updates itself.** New prices, trades and cash entries
@@ -44,6 +46,10 @@ needs a schema step says so under **Upgrading**.
   and the dashboard waits for the run to end instead of rebuilding per price.
 - **A redraw the server starts keeps the open pane.** After a background news
   fetch the page went back to the pane it was first opened on.
+
+**Upgrading.** Nothing to run: no migration, and nothing about how a figure is
+computed changes. Pull the image, restart the dashboard and reload any page that
+is already open.
 
 ## [1.10.0] — 2026-12-29
 
@@ -2512,7 +2518,8 @@ Single currency (mixed currencies are **wrong, not approximate**), equities and
 ETFs only, no broker sync, no authentication, no shorts, one person's portfolio.
 See "Scope and limitations" in the README before installing.
 
-[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.11.0
 [1.10.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.10.0
 [1.9.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.9.0
 [1.8.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.8.0
