@@ -1217,7 +1217,9 @@
   // app/dashboard/static/src/core/live.js
   var RETRY_MS = 500;
   var PATIENCE_MS = 10 * 1e3;
-  var shown = null;
+  var NOT_DRAWN = "This update could not be drawn. Reload the page.";
+  var received = null;
+  var drawn = null;
   var checked = null;
   var awaiting = false;
   var pointerDown = false;
@@ -1243,10 +1245,12 @@
     queued = null;
     try {
       draw(next.payload);
+      drawn = next.version;
     } catch (e) {
+      drawn = null;
       awaiting = false;
       console.error("live update failed", e);
-      toast("This update could not be drawn. Reload the page.");
+      toast(NOT_DRAWN);
       return false;
     }
     if (awaiting && !next.pending) {
@@ -1263,12 +1267,12 @@
       return;
     }
     if (!m || typeof m !== "object") return;
-    if (m.payload && m.version !== shown) {
-      if (!queued) since = Date.now();
-      shown = m.version;
-      queued = { payload: m.payload, pending: Boolean(m.pending) };
-    }
     const clicked = Boolean(m.checkedAt) && m.checkedAt !== checked;
+    if (m.payload && (m.version !== received || clicked && m.version !== drawn)) {
+      if (!queued) since = Date.now();
+      received = m.version;
+      queued = { payload: m.payload, version: m.version, pending: Boolean(m.pending) };
+    }
     if (clicked) {
       checked = m.checkedAt;
       session.take("pdb_refresh_view");
@@ -1276,13 +1280,18 @@
       awaiting = false;
     }
     if (!flush(clicked) || !clicked) return;
+    if (drawn !== received) {
+      toast(NOT_DRAWN);
+      return;
+    }
     if (m.pending) {
       awaiting = true;
       toast("New prices are loading…");
     } else toast("Updated just now");
   }
   function initLive(D, apply) {
-    shown = D.version == null ? null : D.version;
+    received = D.version == null ? null : D.version;
+    drawn = received;
     checked = D.checkedAt || null;
     awaiting = Boolean(D.pricesPending);
     draw = apply;
@@ -3391,10 +3400,10 @@
     if (!events.length) {
       setHTML(host, html`<div class="empty" style="padding:14px 4px">No upcoming earnings or ex-dividend dates on file.</div>`);
     } else {
-      const shown2 = events.slice(0, MAX_ROWS);
+      const shown = events.slice(0, MAX_ROWS);
       const banner = soon.length ? html`<p class="upcoming-soon" role="status"><span class="tag tag--warn">THIS WEEK</span> ${soon.join(", ")} report${soon.length === 1 ? "s" : ""} earnings within 7 days.</p>` : "";
-      const more = events.length > shown2.length ? html`<p class="alerts-note">Showing the next ${shown2.length} of ${events.length}.</p>` : "";
-      setHTML(host, html`${banner}<ul class="ulist">${shown2.map(row)}</ul>${more}`);
+      const more = events.length > shown.length ? html`<p class="alerts-note">Showing the next ${shown.length} of ${events.length}.</p>` : "";
+      setHTML(host, html`${banner}<ul class="ulist">${shown.map(row)}</ul>${more}`);
     }
     const t = Date.parse(String(app.D.eventsFetchedAt || ""));
     const staleSyms = [];
@@ -3524,8 +3533,8 @@
   function renderFeed() {
     const host = $("#feed");
     if (!host) return;
-    const shown2 = items2.filter(passes);
-    setHTML(host, shown2.length ? html`${shown2.map(itemHTML)}` : html`<div class="empty">Nothing here yet.</div>`);
+    const shown = items2.filter(passes);
+    setHTML(host, shown.length ? html`${shown.map(itemHTML)}` : html`<div class="empty">Nothing here yet.</div>`);
     $all("[data-read]", host).forEach((b) => b.addEventListener("click", () => {
       markRead([b.getAttribute("data-read")]);
       renderFeed();

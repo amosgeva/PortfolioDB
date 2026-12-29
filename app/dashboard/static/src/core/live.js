@@ -17,8 +17,11 @@ import { toast } from '../ui/toast.js';
 // away what is being read, so it waits, but not for a mouse left lying there.
 const RETRY_MS = 500;
 const PATIENCE_MS = 10 * 1000;
+const NOT_DRAWN = 'This update could not be drawn. Reload the page.';
 
-let shown = null, checked = null, awaiting = false, pointerDown = false;
+// `received` is the newest version that arrived; `drawn` is the one the page
+// shows in full, null after a draw that failed part of the way.
+let received = null, drawn = null, checked = null, awaiting = false, pointerDown = false;
 let draw = () => {};
 let queued = null, timer = null, since = 0;
 
@@ -35,12 +38,13 @@ function flush(now) {
   if (!now && busy() && Date.now() - since < PATIENCE_MS) { timer = setTimeout(() => flush(false), RETRY_MS); return true; }
   const next = queued;
   queued = null;
-  try { draw(next.payload); } catch (e) {
+  try { draw(next.payload); drawn = next.version; } catch (e) {
     // Part of the page may show the old figures and part the new: say so
     // rather than let them pass for one moment's figures.
+    drawn = null;
     awaiting = false;
     console.error('live update failed', e);
-    toast('This update could not be drawn. Reload the page.');
+    toast(NOT_DRAWN);
     return false;
   }
   if (awaiting && !next.pending) { awaiting = false; toast('Updated just now'); }
@@ -51,12 +55,13 @@ export function receive(text) {
   let m;
   try { m = JSON.parse(text); } catch (e) { return; }
   if (!m || typeof m !== 'object') return;
-  if (m.payload && m.version !== shown) {
-    if (!queued) since = Date.now();
-    shown = m.version;
-    queued = { payload: m.payload, pending: Boolean(m.pending) };
-  }
   const clicked = Boolean(m.checkedAt) && m.checkedAt !== checked;
+  // A click also tries again a version that arrived but could not be drawn.
+  if (m.payload && (m.version !== received || (clicked && m.version !== drawn))) {
+    if (!queued) since = Date.now();
+    received = m.version;
+    queued = { payload: m.payload, version: m.version, pending: Boolean(m.pending) };
+  }
   if (clicked) {
     checked = m.checkedAt;
     // Stashed for a new frame; this one is still here and needs neither.
@@ -65,12 +70,14 @@ export function receive(text) {
     awaiting = false;
   }
   if (!flush(clicked) || !clicked) return;
+  if (drawn !== received) { toast(NOT_DRAWN); return; }
   if (m.pending) { awaiting = true; toast('New prices are loading…'); } else toast('Updated just now');
 }
 
 /** Start listening. `apply(payload)` redraws the page from a new payload. */
 export function initLive(D, apply) {
-  shown = D.version == null ? null : D.version;
+  received = D.version == null ? null : D.version;
+  drawn = received;
   checked = D.checkedAt || null;
   awaiting = Boolean(D.pricesPending);
   draw = apply;

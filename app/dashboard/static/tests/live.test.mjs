@@ -187,6 +187,51 @@ test('an update that cannot be drawn is reported, not passed off as current', ()
   } finally { page.close(); }
 });
 
+test('Refresh after a failed draw draws that version again, and never calls it current before it is', () => {
+  const page = mount(demo());
+  try {
+    const total = () => $(page, '#kpi-total').textContent;
+    const failures = () => page.errors.filter((e) => e.includes('live update failed')).length;
+    const broken = later((p) => { p.holdings = 7; });
+    deliver(page, { payload: broken });
+    assert.match(toast(page), /could not be drawn/);
+    assert.equal(failures(), 1);
+    // The same version again, still not drawable: tried again, and said again.
+    click(page.window, $(page, '[data-refresh]'));
+    deliver(page, { checkedAt: 'a', payload: broken });
+    assert.equal(failures(), 2, 'the click tried again');
+    assert.match(toast(page), /could not be drawn/);
+    // Nothing to draw it from: still not current.
+    click(page.window, $(page, '[data-refresh]'));
+    deliver(page, { checkedAt: 'b' });
+    assert.match(toast(page), /could not be drawn/);
+    // The same version, drawable this time.
+    deliver(page, { checkedAt: 'c', payload: later((p) => { p.kpi.totalValue = 5; }) });
+    assert.equal(total(), '$5.00');
+    assert.equal(toast(page), 'Updated just now');
+    // Drawn now, so another click has nothing to draw.
+    deliver(page, { checkedAt: 'd', payload: broken });
+    assert.equal(toast(page), 'Updated just now');
+    assert.equal(failures(), 2);
+  } finally { page.close(); }
+});
+
+test('a newer version recovers a page whose last update failed', () => {
+  const page = mount(demo());
+  try {
+    deliver(page, { payload: later((p) => { p.holdings = 7; }) });
+    deliver(page, { checkedAt: 'a', payload: later((p) => { p.holdings = 7; }) });
+    assert.match(toast(page), /could not be drawn/);
+    const rows = $$(page, '#holdings tr[data-sym]').length;
+    deliver(page, { version: 3, checkedAt: 'b', payload: later() });
+    assert.equal($(page, '#kpi-total').textContent, '$123,456.78');
+    assert.equal($$(page, '#holdings tr[data-sym]').length, rows);
+    assert.equal(toast(page), 'Updated just now');
+    deliver(page, { version: 3, checkedAt: 'c' });
+    assert.equal(toast(page), 'Updated just now');
+  } finally { page.close(); }
+});
+
 test('hostile text in an update stays text, and a broken message changes nothing', () => withPage(demo(), (page) => {
   const before = $(page, '#kpi-total').textContent;
   const w = page.parent.window;
