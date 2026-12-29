@@ -199,6 +199,7 @@ The dashboard holds one payload for at most 120s (`MAX_AGE_S` in `app/dashboard/
 Each read compares a fingerprint of the source tables: row counts and row versions. The payload is rebuilt when one moved.
 A background thread does the same ahead of the reader. **Exception:** `PORTFOLIODB_DASHBOARD_PREBUILD=0` turns the thread off.
 **Exception:** prices from a collector run in progress wait for the run to end.
+Right after a run, a page may be drawn with the stored prices, marked `pricesPending`. It redraws itself when the rebuild lands.
 When `build_payload_data` starts reading a table, add it to `LEDGER_TABLES`. **Exception:** the per-symbol fundamentals tables have their own 900s cache.
 A figure can be stale by up to those lifetimes.
 

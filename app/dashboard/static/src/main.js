@@ -79,7 +79,13 @@ export function mount(payload) {
   onFirstShow('history', renderHistory);
 
   restoreView();
-  if (session.take('pdb_refreshed')) toast('Updated just now');
+  const refreshed = session.take('pdb_refreshed');
+  if (app.D.pricesPending) {
+    // Drawn from the stored payload while the server prepares newer prices; it
+    // redraws the page when they are ready, and that mount says "Updated".
+    toast('New prices are loading…');
+    session.set('pdb_refreshed', '1');
+  } else if (refreshed) toast('Updated just now');
   flashChangedPrices();
 }
 

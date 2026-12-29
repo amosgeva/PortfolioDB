@@ -155,6 +155,57 @@ def test_background_thread_rebuilds_before_the_reader_survives_errors_and_stops(
     assert c._thread is not None
 
 
+def _new_prices(src):
+    src.mark = pc.Fingerprint(src.mark.ledger, ("P", 99))
+
+
+def test_a_reader_does_not_wait_for_new_prices_and_is_told_when_they_land(src):
+    release = threading.Event()
+    c = src.cache(prebuild=True)
+    first = c.read()
+    assert not first.pending
+    assert not c.replaced(first.version)
+    src.during_build = lambda: release.wait(5)
+    _new_prices(src)
+    t0 = time.monotonic()
+    shown = c.read()                            # wakes the thread, well before POLL_S
+    assert time.monotonic() - t0 < 1
+    assert shown.pending
+    assert shown.payload == first.payload
+    assert _wait(lambda: src.builds == 2, timeout=2)
+    assert not c.replaced(shown.version)        # still building
+    release.set()
+    assert _wait(lambda: c.replaced(shown.version))
+    landed = c.read()
+    assert not landed.pending
+    assert landed.payload["n"] == 2
+
+
+def test_a_pending_payload_is_never_past_the_ledger_or_the_age_limit(src, monkeypatch):
+    c = src.cache(prebuild=True)
+    monkeypatch.setattr(c, "_ensure_thread", lambda: None)    # a thread that never delivers
+    c.read()
+    _new_prices(src)
+    shown = c.read()
+    assert shown.pending
+    src.now += pc.MAX_AGE_S
+    assert c.replaced(shown.version)            # the page stops waiting...
+    late = c.read()                             # ...and this read builds
+    assert not late.pending
+    assert late.payload["n"] == 2
+    src.mark = pc.Fingerprint(("L", 2), ("P", 100))
+    assert c.read().payload["n"] == 3           # a trade as well: build now
+
+
+def test_without_the_thread_new_prices_are_built_on_demand(src):
+    c = src.cache()
+    c.read()
+    _new_prices(src)
+    found = c.read()
+    assert not found.pending
+    assert found.payload["n"] == 2
+
+
 @pytest.mark.parametrize("raw, on", [("", True), ("1", True), ("0", False), ("off", False)])
 def test_prebuild_switch(monkeypatch, raw, on):
     monkeypatch.setenv(pc.PREBUILD_ENV, raw)
@@ -198,6 +249,25 @@ def test_every_kind_of_edit_moves_the_fingerprint(conn):
         seen.append(pc.read_fingerprint(conn).ledger)
     assert len(set(seen)) == len(seen)
     assert pc.read_fingerprint(conn).ledger == seen[-1]
+
+
+def test_a_benchmark_run_that_changes_no_flag_is_not_an_edit(conn, monkeypatch):
+    import market_overview
+
+    _do(conn, "CREATE UNIQUE INDEX ON instruments(symbol)")    # LIKE copies no index
+    monkeypatch.setattr(market_overview, "configured", lambda: [("AAA", "A"), ("BBB", "B")])
+    before = pc.read_fingerprint(conn).ledger
+    market_overview.sync_flags(conn)
+    conn.commit()
+    flagged = pc.read_fingerprint(conn).ledger
+    assert flagged != before
+    market_overview.sync_flags(conn)
+    conn.commit()
+    assert pc.read_fingerprint(conn).ledger == flagged
+    monkeypatch.setattr(market_overview, "configured", lambda: [("AAA", "A")])
+    market_overview.sync_flags(conn)
+    conn.commit()
+    assert pc.read_fingerprint(conn).ledger != flagged
 
 
 def test_a_price_backfill_and_a_run_are_seen(conn):

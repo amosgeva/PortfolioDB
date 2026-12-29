@@ -17,7 +17,12 @@ batches and is replaced when the run ends. Any other change (a trade, cash, a
 split) still counts at once, and ``MAX_AGE_S`` bounds the wait.
 
 A background thread makes the same check every few seconds and rebuilds ahead
-of the reader, so a click normally finds the work done. It stops when nobody
+of the reader, so a click normally finds the work done. When new prices landed
+moments ago and the rebuild is still going, ``read()`` hands out the stored
+payload marked ``pending`` instead of making the reader wait: the page says new
+prices are loading and redraws when ``replaced()`` turns true. Only prices are
+handed out that way, never a payload the ledger has moved past, and never one
+over ``MAX_AGE_S`` old. The thread stops when nobody
 has opened the dashboard for ``KEEP_WARM_S`` and starts again on the next read.
 ``PORTFOLIODB_DASHBOARD_PREBUILD=0`` turns it off; reads stay just as correct.
 
@@ -67,6 +72,14 @@ class _Entry:
     payload: dict
     mark: Fingerprint
     built_at: float
+    version: int = 0
+
+
+@dataclass(frozen=True)
+class Read:
+    payload: dict
+    version: int
+    pending: bool = False       # newer prices are stored; a rebuild is on its way
 
 
 def read_fingerprint(conn) -> Fingerprint:
@@ -114,17 +127,34 @@ class PayloadCache:
         self._build_lock = threading.Lock()   # held for the length of a build
         self._entry: _Entry | None = None
         self._generation = 0
+        self._version = 0
         self._last_read = clock()
         self._thread: threading.Thread | None = None
+        self._wake = threading.Event()
 
     def get(self) -> dict:
-        """The payload for the database as it is now. Raises what the build raises."""
+        """``read()`` for a caller that only wants the payload."""
+        return self.read().payload
+
+    def read(self) -> Read:
+        """The payload for the database as it is now, or one waiting only for
+        newer prices (``pending``). Raises what the build raises."""
         with self._lock:
             self._last_read = self._clock()
-        payload = self._current(MAX_AGE_S)
+        found = self._current(MAX_AGE_S, allow_pending=self._prebuild)
         if self._prebuild:
             self._ensure_thread()
-        return payload
+            if found.pending:
+                self._wake.set()
+        return found
+
+    def replaced(self, version: int) -> bool:
+        """Whether a page showing ``version`` should be drawn again: a newer
+        payload is ready, or this one is too old to go on waiting with."""
+        with self._lock:
+            entry = self._entry
+        return (entry is None or entry.version != version
+                or self._clock() - entry.built_at >= MAX_AGE_S)
 
     def clear(self) -> None:
         """Force the next read to rebuild. A build already in flight is not kept."""
@@ -132,37 +162,40 @@ class PayloadCache:
             self._entry = None
             self._generation += 1
 
-    def _usable(self, mark: Fingerprint, max_age: float) -> dict | None:
+    def _usable(self, mark: Fingerprint, max_age: float, allow_pending: bool) -> Read | None:
         with self._lock:
             entry = self._entry
         if entry is None or self._clock() - entry.built_at >= max_age:
             return None
         if entry.mark.ledger != mark.ledger:
             return None
-        if entry.mark.prices != mark.prices and not mark.collecting:
+        pending = entry.mark.prices != mark.prices and not mark.collecting
+        if pending and not allow_pending:
             return None
-        return entry.payload
+        return Read(entry.payload, entry.version, pending)
 
-    def _current(self, max_age: float) -> dict:
-        payload = self._usable(self._fingerprint(), max_age)
-        if payload is not None:
-            return payload
+    def _current(self, max_age: float, *, allow_pending: bool = False) -> Read:
+        found = self._usable(self._fingerprint(), max_age, allow_pending)
+        if found is not None:
+            return found
         with self._build_lock:
             # Taken again: another thread may have built while this one waited.
             # And taken BEFORE the build, so a row written during it leaves a
             # mark that no longer matches, and the next read rebuilds.
             mark = self._fingerprint()
-            payload = self._usable(mark, max_age)
-            if payload is not None:
-                return payload
+            found = self._usable(mark, max_age, allow_pending)
+            if found is not None:
+                return found
             with self._lock:
                 generation = self._generation
             started = self._clock()
             payload = self._build()
             with self._lock:
+                self._version += 1
+                version = self._version
                 if generation == self._generation:
-                    self._entry = _Entry(payload, mark, started)
-            return payload
+                    self._entry = _Entry(payload, mark, started, version)
+            return Read(payload, version)
 
     def _ensure_thread(self) -> None:
         with self._lock:
@@ -173,7 +206,8 @@ class PayloadCache:
 
     def _keep_warm(self) -> None:
         while True:
-            time.sleep(POLL_S)
+            self._wake.wait(POLL_S)
+            self._wake.clear()
             with self._lock:
                 if self._clock() - self._last_read > KEEP_WARM_S:
                     self._thread = None    # under the lock, so a read cannot miss it

@@ -83,6 +83,9 @@ def sync_flags(conn) -> list[str]:
     setting cannot drift from the flag. Clearing the flag on delisted entries is
     the half that matters: without it, a symbol removed from the setting would
     disappear from the strip and keep being collected forever.
+
+    Only a row whose flag changes is written. This runs every few minutes, and
+    the dashboard rebuilds its payload when an `instruments` row version moves.
     """
     wanted = [sym for sym, _ in configured()]
 
@@ -94,6 +97,7 @@ def sync_flags(conn) -> list[str]:
             VALUES (%s, TRUE)
             ON CONFLICT (symbol) DO UPDATE
                SET benchmark = TRUE, updated_at = now()
+             WHERE NOT instruments.benchmark
             """,
             (symbol,),
         )
