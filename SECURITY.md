@@ -123,6 +123,8 @@ by design.
 - **The allowlist is short and dated.** `.trivyignore` holds the findings the
   scans may skip, each with its reason and a review-by date; once that date
   passes, every scan and every publish fails until the entry is re-checked.
+  `.pip-audit-ignore` does the same for the Python package audit, which fails
+  on its own expired entries.
 
 ## Secrets
 
