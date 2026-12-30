@@ -16,6 +16,13 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-30
+
+A shorter Portfolio page, a new Analysis page, and a net P&L chart that adds up.
+
+**Upgrading.** Nothing to run: no migration and no new setting. Reload a
+dashboard tab that was open during the upgrade.
+
 ### Changed
 
 - **The Portfolio page is less than half as long, and a new Analysis page takes
@@ -2567,7 +2574,8 @@ Single currency (mixed currencies are **wrong, not approximate**), equities and
 ETFs only, no broker sync, no authentication, no shorts, one person's portfolio.
 See "Scope and limitations" in the README before installing.
 
-[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/amosgeva/PortfolioDB/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.12.0
 [1.11.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.11.0
 [1.10.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.10.0
 [1.9.0]: https://github.com/amosgeva/PortfolioDB/releases/tag/v1.9.0
