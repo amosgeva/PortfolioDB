@@ -2,7 +2,7 @@
 // attribution and the net P&L waterfall.
 
 import { $, $all, activate, bySym, clickable, setText, prefersReducedMotion } from '../core/dom.js';
-import { html, attrs, setHTML } from '../core/html.js';
+import { html, setHTML } from '../core/html.js';
 import { put, item } from '../core/dict.js';
 import { app, list, holdingRows, totals } from '../core/state.js';
 import * as F from '../core/format.js';
@@ -26,25 +26,11 @@ export function renderMarkets() {
     if (r.ts && (!freshest || r.ts > freshest)) freshest = r.ts;
     const up = r.pct != null && r.pct >= 0;
     const cell = document.createElement('div'); cell.className = 'mkt';
-    const top = document.createElement('div'); top.className = 'mkt__top';
-    const name = document.createElement('b'); name.textContent = r.label; top.appendChild(name);
-    const p = document.createElement('span');
-    p.className = 'mkt__pct num ' + (r.pct == null ? 'muted' : (up ? 'up' : 'down'));
+    const add = (cls, text) => { const e = document.createElement('span'); e.className = cls; e.textContent = text; cell.appendChild(e); };
+    add('mkt__name', r.label);
+    add('mkt__px num', F.num(r.price, 2));
     // No snapshot yet is said, not shown as 0.00%.
-    p.textContent = r.pct == null ? 'no data yet' : (up ? '↗ ' : '↘ ') + F.pct(r.pct);
-    top.appendChild(p);
-    cell.appendChild(top);
-    const bottom = document.createElement('div'); bottom.className = 'mkt__bot';
-    const px = document.createElement('span'); px.className = 'num'; px.textContent = F.num(r.price, 2);
-    bottom.appendChild(px);
-    const chg = document.createElement('span');
-    chg.className = 'num ' + (r.change == null ? 'muted' : (up ? 'up' : 'down'));
-    chg.textContent = r.change == null ? '' : (r.change >= 0 ? '+' : '−') + F.num(Math.abs(r.change), 2);
-    bottom.appendChild(chg);
-    cell.appendChild(bottom);
-    const spark = document.createElement('div'); spark.className = 'mkt__spark';
-    if ((r.hist || []).length > 1) setHTML(spark, sparkSVG(r.hist, up, 240, 46));
-    cell.appendChild(spark);
+    add('mkt__pct num ' + (r.pct == null ? 'muted' : (up ? 'up' : 'down')), r.pct == null ? 'no data yet' : F.pct(r.pct));
     wrap.appendChild(cell);
   });
   host.appendChild(wrap);
@@ -63,22 +49,39 @@ export function renderReturns() {
   // benchmarkAvailable === false: the server has no history for the configured
   // benchmark, so its column is empty for a reason the reader should see.
   const missing = R.benchmarkAvailable === false;
-  setText($('#returns-sub'), (R.basis ? R.basis + ' · ' : '') + 'benchmark ' + (R.benchmark || label) +
-    (missing ? ' · no ' + label + ' price history collected yet' : ''));
+  const sub = $('#returns-sub');
+  setText(sub, 'against ' + (R.benchmark || label) + (missing ? ' · no ' + label + ' price history collected yet' : ''));
+  if (sub) sub.title = R.basis || '';
   if (!periods.some((p) => p.portfolio != null)) {
     setHTML(host, html`<div class="empty">Not enough snapshot history for period returns yet.</div>`);
     return;
   }
-  setHTML(host, html`<div style="display:flex;gap:10px;flex-wrap:wrap">${periods.map((p) => {
+  setHTML(host, html`<div class="rets">${periods.map((p) => {
     const hasP = p.portfolio != null, dir = hasP ? p.portfolio : 0;
     const col = dir > 0 ? 'var(--up)' : dir < 0 ? 'var(--down)' : 'var(--muted)';
-    return html`<div class="stat-mini stat-mini--well" style="min-width:96px"><div class="l">${p.period}</div><div class="v" style="color:${col}">${hasP ? F.pct(p.portfolio) : '—'}</div><div class="l" style="margin-top:4px">${label} ${p.benchmark != null ? F.pct(p.benchmark) : '—'}</div></div>`;
+    return html`<div class="ret"><span class="l">${p.period}</span><span class="v num" style="color:${col}">${hasP ? F.pct(p.portfolio) : '—'}</span><span class="l">${label} ${p.benchmark != null ? F.pct(p.benchmark) : '—'}</span></div>`;
   })}</div>`);
 }
 
 // ---- allocation donut / treemap -----------------------------------------
 let allocDim = 'position', allocMode = 'donut';
 const ALLOC_PALETTE = CAT.slice(0, 9);
+
+const ALLOC_TOP = 6;
+/** Symbol -> its colour in the position allocation; the holdings table marks its
+ *  rows with the same one. Everything past the largest six is "Other". */
+function allocColors(rows) {
+  // symColor keeps a symbol's colour stable across views, but six symbols in
+  // nine buckets collide often: walk to the next free step when they do.
+  const taken = new Set(), colors = new Map();
+  rows.slice().sort((a, b) => b.mktVal - a.mktVal).forEach((r, i) => {
+    let c = i < ALLOC_TOP ? symColor(r.sym) : CAT_OTHER;
+    if (i < ALLOC_TOP) for (let g = 0; taken.has(c) && g < 9; g++) c = item(CAT, (CAT.indexOf(c) + 1) % 9);
+    taken.add(c);
+    colors.set(r.sym, c);
+  });
+  return colors;
+}
 
 function treemapHTML(slices, total) {
   // weight-proportional treemap (two greedy strips): tile area = weight
@@ -103,17 +106,9 @@ export function renderAlloc() {
     const rs = holdingRows().slice().sort((a, b) => b.mktVal - a.mktVal);
     total = totals(rs).mktVal + app.cash;
     if (total <= 0) { setHTML(host, html`<div class="empty">No positions to allocate.</div>`); return; }
-    const top = rs.slice(0, 6);
-    const otherVal = rs.slice(6).reduce((a, r) => a + r.mktVal, 0);
-    // symColor keeps a symbol's colour stable across views, but six symbols in
-    // nine buckets collide often: walk to the next free step when they do.
-    const taken = new Set();
-    slices = top.map((r) => {
-      let c = symColor(r.sym);
-      for (let g = 0; taken.has(c) && g < 9; g++) c = item(CAT, (CAT.indexOf(c) + 1) % 9);
-      taken.add(c);
-      return { label: r.sym, val: r.mktVal, color: c };
-    });
+    const otherVal = rs.slice(ALLOC_TOP).reduce((a, r) => a + r.mktVal, 0);
+    const colors = allocColors(rs);
+    slices = rs.slice(0, ALLOC_TOP).map((r) => ({ label: r.sym, val: r.mktVal, color: colors.get(r.sym) }));
     if (otherVal > 0) slices.push({ label: 'Other', val: otherVal, color: CAT_OTHER });
     if (app.cash > 0) slices.push({ label: 'Cash', val: app.cash, color: CAT_CASH });
   } else {
@@ -143,28 +138,32 @@ export function renderAlloc() {
 // ---- holdings table + phone cards ----------------------------------------
 const sortState = { key: 'mktVal', dir: -1 };
 
+function swatch(r) { return html`<span class="swatch" aria-hidden="true" style="background:${r.color}"></span>`; }
+function share(r) { return r.weight == null ? '—' : r.weight.toFixed(1) + '%'; }
+
 function rowHTML(r) {
   // null dayPct → neutral tag; spark colour falls back to the hist trend
   const dUp = r.dayPct != null ? r.dayPct >= 0 : item(r.hist, r.hist.length - 1) >= item(r.hist, 0);
   const dTag = r.dayPct == null ? '' : (r.dayPct >= 0 ? 'tag--up' : 'tag--down');
   const gUp = r.gl >= 0;
-  return html`<tr data-sym="${r.sym}"><td>${symOpenBtn(r.sym, html`<span class="sym-cell">${symBadge(r.sym)}<span class="nm"><b>${r.sym}</b>${subName(r.sym, r.name)}</span></span>`)}</td><td class="price">${F.money(r.price)}</td><td><span class="tag ${dTag}">${F.pct(r.dayPct)}</span></td><td class="num">${F.qty(r.qty)}</td><td class="num">${F.money(r.mktVal)}</td><td class="num" style="color:var(--muted)">${F.money(r.avgCost)}</td><td class="num ${gUp ? 'up' : 'down'}">${(gUp ? '+' : '−') + F.money(Math.abs(r.gl))} <span style="font-size:var(--fs-micro)">${F.pct(r.glPct)}</span></td><td class="spark-cell">${sparkSVG(r.hist, dUp)}</td></tr>`;
+  return html`<tr data-sym="${r.sym}"><td>${symOpenBtn(r.sym, html`<span class="sym-cell">${symBadge(r.sym)}<span class="nm"><b>${r.sym}</b>${subName(r.sym, r.name)}</span></span>`)}</td><td class="num">${swatch(r)}${share(r)}</td><td class="price">${F.money(r.price)}</td><td><span class="tag ${dTag}">${F.pct(r.dayPct)}</span></td><td class="num">${F.qty(r.qty)}</td><td class="num">${F.money(r.mktVal)}</td><td class="num" style="color:var(--muted)">${F.money(r.avgCost)}</td><td class="num ${gUp ? 'up' : 'down'}">${(gUp ? '+' : '−') + F.money(Math.abs(r.gl))} <span style="font-size:var(--fs-micro)">${F.pct(r.glPct)}</span></td><td class="spark-cell">${sparkSVG(r.hist, dUp)}</td></tr>`;
 }
 function hcardHTML(r) {
-  const dTag = r.dayPct == null ? '' : (r.dayPct >= 0 ? 'tag--up' : 'tag--down');
-  const gUp = r.gl >= 0;
-  return html`<div class="hcard" ${symTrigger(r.sym)}><div class="hcard__top">${symBadge(r.sym)}<span class="nm" style="display:flex;flex-direction:column;line-height:1.25"><b>${r.sym}</b>${subName(r.sym, r.name, 'muted')}</span><span class="tag ${dTag}">${F.pct(r.dayPct)}</span></div><div class="hcard__row"><span class="mv">${F.money(r.mktVal)}</span><span class="num ${gUp ? 'up' : 'down'}">${(gUp ? '+' : '−') + F.money(Math.abs(r.gl))} (${F.pct(r.glPct)})</span></div><div class="hcard__meta">${F.qty(r.qty) + ' sh · avg ' + F.money(r.avgCost) + ' · now ' + F.money(r.price)}</div></div>`;
+  const day = r.dayPct == null ? 'muted' : (r.dayPct >= 0 ? 'up' : 'down');
+  return html`<div class="hcard" ${symTrigger(r.sym)}><span class="hcard__l"><b>${swatch(r)}${r.sym}</b><span>${share(r)} · ${F.qty(r.qty)} at ${F.money(r.price)}</span></span><span class="hcard__r"><b>${F.money(r.mktVal)}</b><span class="${day}">${r.dayPct == null ? 'no day change' : F.pct(r.dayPct) + ' today'}</span></span></div>`;
 }
 
 export function renderTable() {
   const rs = holdingRows();
+  const total = totals(rs).mktVal + app.cash, colors = allocColors(rs);
+  rs.forEach((r) => { r.weight = total > 0 ? r.mktVal / total * 100 : null; r.color = colors.get(r.sym); });
   const k = sortState.key, dir = sortState.dir;
   rs.sort((a, b) => {
     const x = item(a, k), y = item(b, k);
     if (typeof x === 'string') return String(x).localeCompare(String(y)) * dir;
     return ((x == null ? -Infinity : x) - (y == null ? -Infinity : y)) * dir || 0;
   });
-  setHTML($('#holdings'), rs.length ? html`${rs.map(rowHTML)}` : html`<tr><td colspan="8"><div class="empty">No open positions.</div></td></tr>`);
+  setHTML($('#holdings'), rs.length ? html`${rs.map(rowHTML)}` : html`<tr><td colspan="9"><div class="empty">No open positions.</div></td></tr>`);
   setHTML($('#holdings-cards'), rs.length ? html`${rs.map(hcardHTML)}` : html`<div class="empty">No open positions.</div>`);
   // The engine is named on the table it produced.
   setText($('#holdings-sub'), rs.length + ' position' + (rs.length === 1 ? '' : 's') + ' · ' +
@@ -223,6 +222,7 @@ let attrMode = 'day';
 export function renderAttribution() {
   const host = $('#attr-chart');
   if (!host) return;
+  setText($('#attr-title'), attrMode === 'day' ? 'What moved today' : 'Total gain by holding');
   const rs = holdingRows().map((r) => ({ sym: r.sym, val: attrMode === 'day' ? (r.dayPct == null ? null : r.day * r.qty) : r.gl }))
     .filter((r) => r.val != null);
   if (!rs.length) { setHTML(host, html`<div class="empty">No P&amp;L data yet.</div>`); return; }
@@ -252,24 +252,15 @@ export function renderWaterfall() {
   let lo = 0, hi = 0;
   nodes.forEach((nd) => { lo = Math.min(lo, nd.y0, nd.y1); hi = Math.max(hi, nd.y0, nd.y1); });
   if (hi - lo < 0.01) { setHTML(host, html`<div class="empty">No P&amp;L recorded yet.</div>`); return; }
-  const W = 440, H = 220, padT = 20, padB = 34, span = hi - lo;
-  const Y = (v) => padT + (hi - v) / span * (H - padT - padB);
-  const slot = W / nodes.length, bw = slot * 0.54;
   // Name the values, not just the chart.
   const wfLabel = 'Net P&L waterfall. ' + nodes.map((nd) => nd.label + ' ' + (nd.val >= 0 ? 'plus ' : 'minus ') + F.money(Math.abs(nd.val))).join(', ') + '.';
-  const parts = nodes.map((nd, i) => {
-    const x = i * slot + (slot - bw) / 2;
-    const yTop = Y(Math.max(nd.y0, nd.y1)), yBot = Y(Math.min(nd.y0, nd.y1));
-    const hgt = Math.max(1.5, yBot - yTop);
-    // Sign-coloured like the rest; the total is marked by being anchored to
-    // zero, drawn at full strength, behind a separating rule.
-    const color = nd.val >= 0 ? 'var(--up)' : 'var(--down)';
-    let vy = yTop - 5; if (vy < 12) vy = yBot + 12;
-    const dx = (x - (slot - bw) / 2 + 1).toFixed(1);
-    const cy = Y(nd.y1).toFixed(1);
-    return html`<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="3" fill="${color}" ${nd.net ? '' : attrs({ opacity: '.85' })}><title>${nd.label + ' ' + F.money(nd.val)}</title></rect>${nd.net ? html`<line x1="${dx}" x2="${dx}" y1="${padT}" y2="${H - padB + 6}" stroke="var(--border-2)" stroke-width="1"/>` : ''}${!nd.net && i < nodes.length - 1 ? html`<line x1="${(x + bw).toFixed(1)}" x2="${((i + 1) * slot + (slot - bw) / 2).toFixed(1)}" y1="${cy}" y2="${cy}" stroke="var(--faint)" stroke-width="1" stroke-dasharray="3 3"/>` : ''}<text x="${(x + bw / 2).toFixed(1)}" y="${vy.toFixed(1)}" text-anchor="middle" font-size="10" class="num" fill="var(--fg-soft)">${(nd.val >= 0 ? '+' : '−') + F.compact(Math.abs(nd.val))}</text><text x="${(x + bw / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${nd.label}</text>`;
+  const at = (v) => (v - lo) / (hi - lo) * 100;
+  const rows = nodes.map((nd) => {
+    const dir = nd.val >= 0 ? 'up' : 'down';
+    const bar = 'left:' + at(Math.min(nd.y0, nd.y1)).toFixed(2) + '%;width:' + (Math.abs(nd.val) / (hi - lo) * 100).toFixed(2) + '%';
+    return html`<div class="wf-row${nd.net ? ' wf-row--net' : ''}"><span>${nd.label}</span><span class="wf-track"><i style="left:${at(0).toFixed(2)}%"></i><span class="wf-bar ${dir}" style="${bar}"></span></span><span class="num ${dir}">${F.signed(nd.val)}</span></div>`;
   });
-  setHTML(host, html`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:220px;display:block" role="img" aria-label="${wfLabel}"><line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--border-2)" stroke-width="1"/>${parts}</svg>${k.totalFees ? html`<div style="font-size:var(--fs-micro);color:var(--muted);margin-top:8px">Trading fees (${F.money(k.totalFees)}) are already inside unrealized and realized P&amp;L.</div>` : ''}`);
+  setHTML(host, html`<div class="wf" role="img" aria-label="${wfLabel}">${rows}</div>${k.totalFees ? html`<p class="wf-note">Trading fees (${F.money(k.totalFees)}) are already inside unrealized and realized P&amp;L.</p>` : ''}`);
 }
 
 function chipGroup(sel, attr, onPick) {

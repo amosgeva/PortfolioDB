@@ -122,17 +122,35 @@ export function initPriceChart() {
 }
 
 // ---- latest prices table -------------------------------------------------
+let lpAll = false;
+export function initLatestPrices() {
+  const more = $('#lp-more');
+  if (more) more.addEventListener('click', () => { lpAll = !lpAll; renderLatestPrices(); });
+}
+
 export function renderLatestPrices() {
-  const rows = app.D.latestPrices || [], tb = $('#latest-prices');
+  const all = app.D.latestPrices || [], tb = $('#latest-prices'), more = $('#lp-more');
   if (!tb) return;
+  // What is held or watched is always listed, however old its price. The rest -
+  // sold symbols, market indexes - waits behind the button.
+  const mine = new Set([...(app.D.holdings || []).map((h) => h.sym), ...(app.D.watchSyms || [])]);
+  const own = all.filter((r) => mine.has(r.symbol)), rest = all.filter((r) => !mine.has(r.symbol));
+  const rows = own.length && !lpAll ? own : own.concat(rest);
+  if (more) {
+    more.hidden = !own.length || !rest.length;
+    more.setAttribute('aria-expanded', String(lpAll));
+    setText(more, lpAll ? 'Show only held and watched' : 'Show ' + rest.length + ' other symbols');
+  }
   // 0.0 is what yfinance hands back for bid/ask outside regular hours. It is an
   // absent quote, not a price of nothing: never $0.00, never a spread.
   const px = (v) => (v == null || v === 0)
     ? html`<span style="color:var(--faint)" title="Not quoted at this snapshot">—</span>` : F.money(v);
+  // "2026-11-13 20:00": the year and time are dropped on a phone by CSS.
+  const stamp = (ts) => { const s = String(ts || ''); return html`<span class="lp-ts"><i>${s.slice(0, 5)}</i>${s.slice(5, 10)}<i>${s.slice(10)}</i></span>`; };
   // Freshness against the newest row - the collector's own last run - never a
   // wall clock: the weekend gap alone is 64.2h.
   const parse = (r) => Date.parse(String(r.ts || '').replace(' ', 'T'));
-  const stamps = rows.map(parse).filter((t) => !Number.isNaN(t));
+  const stamps = all.map(parse).filter((t) => !Number.isNaN(t));
   const newest = stamps.length ? Math.max.apply(null, stamps) : null;
   const STALE_MS = 4 * F.DAY_MS; // clears a long weekend plus a public holiday
   let staleCount = 0;
@@ -142,7 +160,7 @@ export function renderLatestPrices() {
     const stale = age > STALE_MS;
     if (stale) staleCount++;
     const days = Math.round(age / F.DAY_MS);
-    return html`<tr ${stale ? attrs({ class: 'lp-stale', title: 'Last collected ' + days + ' days before the most recent snapshot' }) : ''}><td><b>${r.symbol}</b></td><td class="price">${px(r.last)}</td><td class="num" style="color:var(--muted)">${px(r.bid)}</td><td class="num" style="color:var(--muted)">${px(r.ask)}</td><td class="num" style="color:var(--muted)">${r.source}</td><td class="num" style="color:var(--muted)">${stale ? html`${CLOCK} ` : ''}${r.ts}</td></tr>`;
+    return html`<tr ${stale ? attrs({ class: 'lp-stale', title: 'Last collected ' + days + ' days before the most recent snapshot' }) : ''}><td><b>${r.symbol}</b></td><td class="price">${px(r.last)}</td><td class="num" style="color:var(--muted)">${px(r.bid)}</td><td class="num" style="color:var(--muted)">${px(r.ask)}</td><td class="num" style="color:var(--muted)" title="${'Source: ' + r.source}">${stale ? html`${CLOCK} ` : ''}${stamp(r.ts)}</td></tr>`;
   })}`);
-  setText($('#lp-sub'), rows.length + ' symbols' + (staleCount ? ' · ' + staleCount + ' not refreshed in the last 4 days' : ''));
+  setText($('#lp-sub'), (rows === own ? 'held and watched' : rows.length + ' symbols') + (staleCount ? ' · ' + staleCount + ' not refreshed in the last 4 days' : ''));
 }

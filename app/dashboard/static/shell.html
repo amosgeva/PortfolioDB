@@ -59,93 +59,45 @@ try{var _t=localStorage.getItem('pdb_theme')||
     <div class="content">
       <!-- ===== PORTFOLIO ===== -->
       <section class="view is-active" data-view-pane="portfolio">
-        <section class="kpis">
-          <div class="card kpi kpi--hero" data-kpi="totalValue" role="button" tabindex="0" aria-label="Total value — show how this is calculated">
-            <div class="kpi__label">Total value</div>
-            <div class="kpi__val" id="kpi-total">—</div>
-            <div class="kpi__sub" id="kpi-total-sub"></div>
-            <div class="kpi__story" id="kpi-story"></div>
-            <div class="kpi__spark" id="kpi-hero-spark"></div>
+        <section class="card hero" id="hero-card">
+          <div class="hero__fig">
+            <div class="hero__total" data-kpi="totalValue" role="button" tabindex="0" aria-label="Total value — show how this is calculated">
+              <div class="kpi__label">Total value</div>
+              <div class="kpi__val" id="kpi-total">—</div>
+              <div class="kpi__sub" id="kpi-total-sub"></div>
+              <div class="kpi__story" id="kpi-story"></div>
+            </div>
+            <div class="split" id="kpi-split" aria-hidden="true"><span></span></div>
+            <div class="hero__parts">
+              <div class="fig" data-kpi="marketValue" role="button" tabindex="0" aria-label="Market value — show how this is calculated"><div class="kpi__label">Market value</div><div class="kpi__val" id="kpi-mktval">—</div><div class="kpi__sub"><span style="color:var(--muted)">positions at market price</span></div></div>
+              <div class="fig" data-kpi="cash" role="button" tabindex="0" aria-label="Cash as entered — show how this is calculated"><div class="kpi__label">Cash (as entered)</div><div class="kpi__val" id="kpi-cash">—</div><div class="kpi__sub"><span style="color:var(--muted)" id="kpi-cash-sub">balance you recorded</span></div></div>
+            </div>
           </div>
-          <div class="card kpi" data-kpi="marketValue" role="button" tabindex="0" aria-label="Market value — show how this is calculated"><div class="kpi__label">Market value</div><div class="kpi__val" id="kpi-mktval">—</div><div class="kpi__sub"><span style="color:var(--muted)">Positions at market price</span></div></div>
-          <div class="card kpi" data-kpi="unrealized" role="button" tabindex="0" aria-label="Unrealized P and L — show how this is calculated"><div class="kpi__label">Unrealized P&amp;L</div><div class="kpi__val" id="kpi-gl">—</div><div class="kpi__sub" id="kpi-gl-sub"></div></div>
-          <div class="card kpi" data-kpi="cash" role="button" tabindex="0" aria-label="Cash as entered — show how this is calculated"><div class="kpi__label">Cash (as entered)</div><div class="kpi__val" id="kpi-cash">—</div><div class="kpi__sub"><span style="color:var(--muted)" id="kpi-cash-sub">balance you recorded</span></div></div>
-          <div class="card kpi" data-kpi="realized" role="button" tabindex="0" aria-label="Realized P and L — show how this is calculated"><div class="kpi__label">Realized P&amp;L</div><div class="kpi__val" id="kpi-realized">—</div><div class="kpi__sub"><span style="color:var(--muted)">Closed positions</span></div></div>
-          <div class="card kpi" data-kpi="totalReturn" role="button" tabindex="0" aria-label="Total return — show how this is calculated"><div class="kpi__label">Total return</div><div class="kpi__val" id="kpi-return">—</div><div class="kpi__sub"><span style="color:var(--muted)" id="kpi-return-sub">Realized + unrealized</span></div></div>
-          <div class="card kpi" data-kpi="costBasis" role="button" tabindex="0" aria-label="Cost basis — show how this is calculated"><div class="kpi__label">Cost basis</div><div class="kpi__val" id="kpi-cost">—</div><div class="kpi__sub" id="kpi-cost-sub"></div></div>
-          <div class="card kpi" data-kpi="deltaLast" role="button" tabindex="0" aria-label="Change since last snapshot — show how this is calculated"><div class="kpi__label">Δ last snapshot</div><div class="kpi__val" id="kpi-delta">—</div><div class="kpi__sub" id="kpi-delta-sub"></div></div>
-          <div class="card kpi" data-kpi="dividends" role="button" tabindex="0" aria-label="Dividends — show how this is calculated"><div class="kpi__label">Dividends</div><div class="kpi__val" id="kpi-div">—</div><div class="kpi__sub" id="kpi-div-sub"></div></div>
-        </section>
-        <!-- Market overview: context, not holdings. Sits above Returns because
-             it answers "what is the market doing" before "how am I doing against
-             it", and it is the only block on this page that says anything when
-             your own positions have no prints. -->
-        <section class="card" id="markets-card" data-fold hidden>
-          <div class="card__hd"><h2>Markets</h2><span class="sub" id="markets-sub"></span></div>
-          <div class="card__bd"><div id="markets-strip"></div></div>
-        </section>
-        <section class="card" id="returns-card" data-fold>
-          <div class="card__hd"><h2>Returns</h2><span class="sub" id="returns-sub">vs benchmark</span></div>
-          <div class="card__bd"><div id="returns-strip"></div></div>
-        </section>
-        <section class="row2" id="pv-row">
-          <div class="card" data-fold>
-            <div class="card__hd"><h2>Portfolio value</h2><span class="sub">positions only, without cash</span>
-              <span style="margin-left:auto;display:flex;gap:6px" id="pv-chips">
+          <div class="hero__chart">
+            <div class="hero__hd"><h2>Value of positions, without cash</h2>
+              <span class="chips" id="pv-chips">
                 <button class="chip is-active" data-range="1D">1D</button>
                 <button class="chip" data-range="1W">1W</button>
                 <button class="chip" data-range="1M">1M</button>
                 <button class="chip" data-range="1Y">1Y</button>
               </span>
             </div>
-            <div class="card__bd"><div id="pv-chart"></div></div>
-          </div>
-          <div class="card" data-fold><div class="card__hd"><h2>Allocation</h2>
-            <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center" id="alloc-chips">
-              <button class="chip is-active" data-dim="position">Position</button>
-              <button class="chip" data-dim="sector">Sector</button>
-              <button class="chip" data-dim="asset_class">Asset</button>
-              <button class="chip" data-dim="currency">Currency</button>
-              <button class="chip" data-dim="region">Region</button>
-              <span style="width:1px;height:18px;background:var(--border-2)"></span>
-              <span id="alloc-mode" style="display:flex;gap:6px">
-                <button class="chip is-active" data-mode="donut">Donut</button>
-                <button class="chip" data-mode="map">Map</button>
-              </span>
-            </span></div><div class="card__bd"><div id="alloc"></div><p id="alloc-sub" style="margin:12px 0 0;font-size:var(--fs-meta);color:var(--muted)"></p></div></div>
-        </section>
-        <section class="row2" id="attr-row">
-          <div class="card">
-            <div class="card__hd"><h2>P&amp;L attribution</h2><span class="sub">which holdings drive the move</span>
-              <span style="margin-left:auto;display:flex;gap:6px" id="attr-chips">
-                <button class="chip is-active" data-attr="day">Day</button>
-                <button class="chip" data-attr="total">Total</button>
-              </span>
-            </div>
-            <div class="card__bd"><div id="attr-chart"></div></div>
-          </div>
-          <div class="card" data-fold>
-            <div class="card__hd"><h2>Net P&amp;L waterfall</h2><span class="sub">unrealized + realized + dividends, after fees</span></div>
-            <div class="card__bd"><div id="waterfall"></div></div>
+            <div id="pv-chart"></div>
           </div>
         </section>
-        <section class="card" id="risk-card" data-fold style="margin-bottom:20px">
-          <div class="card__hd"><h2>Risk &amp; analytics</h2><span class="sub" id="risk-sub">1Y daily closes</span></div>
-          <div class="card__bd" id="risk-body">
-            <div class="stat-row" id="risk-stats" style="flex-wrap:wrap"></div>
-            <div class="row2" style="margin-bottom:0">
-              <div class="tbl-wrap"><table class="tbl"><thead><tr>
-                <th style="text-align:left">Symbol</th><th>Weight ex-cash</th><th>Beta</th><th>Vol (ann.)</th><th>Sharpe</th>
-              </tr></thead><tbody id="risk-tbl"></tbody></table></div>
-              <div id="risk-corr"></div>
-            </div>
-          </div>
+        <section class="card figs" aria-label="Profit and cost">
+          <div class="fig" data-kpi="unrealized" role="button" tabindex="0" aria-label="Unrealized P and L — show how this is calculated"><div class="kpi__label">Unrealized P&amp;L</div><div class="kpi__val" id="kpi-gl">—</div><div class="kpi__sub" id="kpi-gl-sub"></div></div>
+          <div class="fig" data-kpi="realized" role="button" tabindex="0" aria-label="Realized P and L — show how this is calculated"><div class="kpi__label">Realized P&amp;L</div><div class="kpi__val" id="kpi-realized">—</div><div class="kpi__sub"><span style="color:var(--muted)">closed positions</span></div></div>
+          <div class="fig" data-kpi="totalReturn" role="button" tabindex="0" aria-label="Total return — show how this is calculated"><div class="kpi__label">Total return</div><div class="kpi__val" id="kpi-return">—</div><div class="kpi__sub"><span style="color:var(--muted)" id="kpi-return-sub">realized + unrealized</span></div></div>
+          <div class="fig" data-kpi="dividends" role="button" tabindex="0" aria-label="Dividends — show how this is calculated"><div class="kpi__label">Dividends</div><div class="kpi__val" id="kpi-div">—</div><div class="kpi__sub" id="kpi-div-sub"></div></div>
+          <div class="fig" data-kpi="costBasis" role="button" tabindex="0" aria-label="Cost basis — show how this is calculated"><div class="kpi__label">Cost basis</div><div class="kpi__val" id="kpi-cost">—</div><div class="kpi__sub" id="kpi-cost-sub"></div></div>
         </section>
-        <section class="card" id="holdings-card">
+        <section class="card" id="holdings-card" style="margin-bottom:20px">
           <div class="card__hd"><h2>Holdings</h2><span class="sub" id="holdings-sub">click a column to sort</span>
             <button class="btn btn--ghost" id="pos-csv" style="margin-left:auto">Export CSV</button></div>
           <div class="tbl-wrap holdings-wrap"><table class="tbl" id="holdings-tbl"><thead><tr>
             <th data-key="sym" scope="col" tabindex="0">Symbol <span class="arrow"></span></th>
+            <th data-key="weight" scope="col" tabindex="0" title="Share of total value, cash included">Weight <span class="arrow"></span></th>
             <th data-key="price" scope="col" tabindex="0">Price <span class="arrow"></span></th>
             <th data-key="dayPct" scope="col" tabindex="0">Day <span class="arrow"></span></th>
             <th data-key="qty" scope="col" tabindex="0">Qty <span class="arrow"></span></th>
@@ -169,7 +121,50 @@ try{var _t=localStorage.getItem('pdb_theme')||
           <div class="hcards" id="holdings-cards"></div>
         </section>
 
-        <section class="card" id="ph-card" data-fold style="margin-top:20px">
+        <section class="row2 row2--pair">
+          <div class="card" id="alloc-card"><div class="card__hd"><h2>Allocation</h2>
+            <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center" id="alloc-chips">
+              <button class="chip is-active" data-dim="position">Position</button>
+              <button class="chip" data-dim="sector">Sector</button>
+              <button class="chip" data-dim="asset_class">Asset</button>
+              <button class="chip" data-dim="currency">Currency</button>
+              <button class="chip" data-dim="region">Region</button>
+              <span style="width:1px;height:18px;background:var(--border-2)"></span>
+              <span id="alloc-mode" style="display:flex;gap:6px">
+                <button class="chip is-active" data-mode="donut">Donut</button>
+                <button class="chip" data-mode="map">Map</button>
+              </span>
+            </span></div><div class="card__bd"><div id="alloc"></div><p id="alloc-sub" style="margin:12px 0 0;font-size:var(--fs-meta);color:var(--muted)"></p></div></div>
+          <div class="card" id="attr-card">
+            <div class="card__hd"><h2 id="attr-title">What moved today</h2><span class="sub">profit and loss by holding</span>
+              <span class="chips" id="attr-chips">
+                <button class="chip is-active" data-attr="day">Day</button>
+                <button class="chip" data-attr="total">Total</button>
+              </span>
+            </div>
+            <div class="card__bd"><div id="attr-chart"></div></div>
+          </div>
+        </section>
+        <section class="row2 row2--pair">
+          <div class="card" id="returns-card">
+            <div class="card__hd"><h2>Returns</h2><span class="sub" id="returns-sub">vs benchmark</span></div>
+            <div class="card__bd"><div id="returns-strip"></div></div>
+          </div>
+          <!-- Context, not holdings: the one block here that still says
+               something when your own positions have no prints. -->
+          <div class="card" id="markets-card" hidden>
+            <div class="card__hd"><h2>Markets</h2><span class="sub" id="markets-sub"></span></div>
+            <div class="card__bd"><div id="markets-strip"></div></div>
+          </div>
+        </section>
+        <!-- Shown where the rail is a drawer, and the phone tab bar has no
+             room for a sixth entry. -->
+        <a class="card goto" data-goto="analysis" role="link" tabindex="0">Price history, risk, net P&amp;L, latest prices</a>
+      </section>
+
+      <!-- ===== ANALYSIS ===== -->
+      <section class="view" data-view-pane="analysis">
+        <section class="card" id="ph-card" style="margin-bottom:20px">
           <div class="card__hd"><h2>Price history</h2><span class="sub">per holding · your trades marked</span>
             <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <select id="ph-symbol" class="chip" style="cursor:pointer" aria-label="Symbol for the price-history chart"></select>
@@ -184,12 +179,30 @@ try{var _t=localStorage.getItem('pdb_theme')||
           </div>
           <div class="card__bd"><div id="ph-chart"></div></div>
         </section>
-
-        <section class="card" id="lp-card" data-fold style="margin-top:20px">
-          <div class="card__hd"><h2>Latest prices</h2><span class="sub" id="lp-sub"></span></div>
-          <div class="tbl-wrap"><table class="tbl"><thead><tr>
-            <th>Symbol</th><th>Last</th><th>Bid</th><th>Ask</th><th>Source</th><th>As of</th>
-          </tr></thead><tbody id="latest-prices"></tbody></table></div>
+        <section class="card" id="risk-card" style="margin-bottom:20px">
+          <div class="card__hd"><h2>Risk</h2><span class="sub" id="risk-sub">1Y daily closes</span></div>
+          <div class="card__bd" id="risk-body">
+            <div class="stat-row" id="risk-stats" style="flex-wrap:wrap"></div>
+            <div class="row2" style="margin-bottom:0">
+              <div class="tbl-wrap"><table class="tbl"><thead><tr>
+                <th style="text-align:left">Symbol</th><th>Weight ex-cash</th><th>Beta</th><th>Vol (ann.)</th><th>Sharpe</th>
+              </tr></thead><tbody id="risk-tbl"></tbody></table></div>
+              <div id="risk-corr"></div>
+            </div>
+          </div>
+        </section>
+        <section class="row2 row2--pair row2--top">
+          <div class="card">
+            <div class="card__hd"><h2>Net P&amp;L</h2><span class="sub">how the total adds up</span></div>
+            <div class="card__bd"><div id="waterfall"></div></div>
+          </div>
+          <div class="card" id="lp-card">
+            <div class="card__hd"><h2>Latest prices</h2><span class="sub" id="lp-sub"></span></div>
+            <div class="tbl-wrap"><table class="tbl"><thead><tr>
+              <th>Symbol</th><th>Last</th><th>Bid</th><th>Ask</th><th>As of</th>
+            </tr></thead><tbody id="latest-prices"></tbody></table></div>
+            <button type="button" class="lp-more" id="lp-more" aria-expanded="false" aria-controls="latest-prices" hidden></button>
+          </div>
         </section>
       </section>
 

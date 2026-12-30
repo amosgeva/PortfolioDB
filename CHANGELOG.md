@@ -16,6 +16,21 @@ needs a schema step says so under **Upgrading**.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Portfolio page is less than half as long, and a new Analysis page takes
+  the rest.** Total value and its chart share one card, five profit and cost
+  figures sit under it, and Holdings follows on the first screen with a Weight
+  column: the share of total value, cash included, in the colours of the
+  Allocation chart. Price history, risk, net P&L and latest prices moved to
+  **Analysis**, in the sidebar under Portfolio.
+- Latest prices lists what you hold or watch, however old the price, and the
+  other symbols on request. The price source is in the date's tooltip.
+- On a phone nothing on the Portfolio page is folded any more, a holding shows
+  its weight and day change (its total gain is in the panel a tap opens), and
+  the last card links to Analysis.
+- The "Δ last snapshot" tile is gone.
+
 ### Fixed
 
 - **The Net P&L waterfall no longer subtracts trading fees twice.** Unrealized

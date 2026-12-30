@@ -12,7 +12,7 @@ import { html, setHTML } from '../core/html.js';
 import { syncUrl, nativeNav, onParent, parentQueryView, session } from '../core/host.js';
 import { app } from '../core/state.js';
 import { openRail } from './shell.js';
-import { icon } from './icons.js';
+import { icon, CHEVRON } from './icons.js';
 import { item } from '../core/dict.js';
 import NAV from '../../nav.json';
 
@@ -50,6 +50,16 @@ export function renderNav() {
     const byId = new Map(VIEWS.map((v) => [v.id, v]));
     setHTML(bar, html`${NAV.tabbar.frame.map((id) => tab(byId.get(id)))}`);
   }
+}
+
+/** Draw the in-page links to another view: its glyph and label from nav.json,
+ *  its description from the shell. */
+function initGoto() {
+  $all('[data-goto]').forEach((a) => {
+    const v = VIEWS.find((x) => x.id === a.dataset.goto);
+    setHTML(a, html`${icon(v.icon)}<span class="goto__txt"><b>${v.label}</b><span>${a.textContent}</span></span>${CHEVRON}`);
+    clickable(a, () => goTo(v.id));
+  });
 }
 
 const firstShow = new Map();
@@ -102,6 +112,7 @@ export function initNav() {
   $all('.nav a[data-view]').forEach((a) => clickable(a, () => switchView(a.dataset.view)));
   $all('.nav a[data-nav]').forEach((a) => clickable(a, () => goNative(a.dataset.nav)));
   $all('.tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.tab)));
+  initGoto();
 }
 
 /** Open the pane the URL or a soft refresh asked for, and follow back/forward. */

@@ -41,8 +41,7 @@ test('on an up day it names what lifted the total', () => {
 });
 
 test('every value and weight that leaves cash out says so', () => withPage(() => {}, (page) => {
-  assert.match($(page, '#pv-row .card .sub').textContent, /without cash/);
-  assert.match($(page, '.kpi__spark-label').textContent, /^positions/);
+  assert.match($(page, '#hero-card h2').textContent, /without cash/);
   assert.match($(page, '#risk-sub').textContent, /weights exclude cash/);
   assert.match($(page, '#risk-card thead').textContent, /Weight ex-cash/);
   assert.equal($(page, '#alloc-sub').textContent, 'Share of total value, cash included');
