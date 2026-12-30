@@ -239,11 +239,12 @@ export function renderWaterfall() {
   const host = $('#waterfall');
   if (!host) return;
   const k = app.D.kpi || {};
+  // No step for fees: a buy's fee is in cost basis and a sale's comes off its
+  // proceeds, so both P&L figures are already net of them (docs/methodology.md).
   const steps = [
     { label: 'Unrealized', val: k.unrealized || 0 },
     { label: 'Realized', val: k.realized || 0 },
     { label: 'Dividends', val: k.dividends || 0 },
-    { label: 'Fees', val: -(k.totalFees || 0) },
   ];
   let cum = 0;
   const nodes = steps.map((s) => { const y0 = cum; cum += s.val; return { label: s.label, val: s.val, y0, y1: cum, net: false }; });
@@ -268,7 +269,7 @@ export function renderWaterfall() {
     const cy = Y(nd.y1).toFixed(1);
     return html`<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="3" fill="${color}" ${nd.net ? '' : attrs({ opacity: '.85' })}><title>${nd.label + ' ' + F.money(nd.val)}</title></rect>${nd.net ? html`<line x1="${dx}" x2="${dx}" y1="${padT}" y2="${H - padB + 6}" stroke="var(--border-2)" stroke-width="1"/>` : ''}${!nd.net && i < nodes.length - 1 ? html`<line x1="${(x + bw).toFixed(1)}" x2="${((i + 1) * slot + (slot - bw) / 2).toFixed(1)}" y1="${cy}" y2="${cy}" stroke="var(--faint)" stroke-width="1" stroke-dasharray="3 3"/>` : ''}<text x="${(x + bw / 2).toFixed(1)}" y="${vy.toFixed(1)}" text-anchor="middle" font-size="10" class="num" fill="var(--fg-soft)">${(nd.val >= 0 ? '+' : '−') + F.compact(Math.abs(nd.val))}</text><text x="${(x + bw / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${nd.label}</text>`;
   });
-  setHTML(host, html`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:220px;display:block" role="img" aria-label="${wfLabel}"><line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--border-2)" stroke-width="1"/>${parts}</svg>`);
+  setHTML(host, html`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:220px;display:block" role="img" aria-label="${wfLabel}"><line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--border-2)" stroke-width="1"/>${parts}</svg>${k.totalFees ? html`<div style="font-size:var(--fs-micro);color:var(--muted);margin-top:8px">Trading fees (${F.money(k.totalFees)}) are already inside unrealized and realized P&amp;L.</div>` : ''}`);
 }
 
 function chipGroup(sel, attr, onPick) {

@@ -39,6 +39,17 @@ test('mounts the real demo payload and renders the portfolio', () => withPage(de
   assert.ok($$(page, '.tape__item').length > 0, 'ticker tape');
 }));
 
+test('the waterfall adds up without subtracting fees a second time', () => {
+  // Unrealized and realized are already net of fees, so fees must not move the total.
+  const p = demo();
+  Object.assign(p.kpi, { unrealized: 1000, realized: -200, dividends: 50, totalFees: 75 });
+  withPage(p, {}, (page) => {
+    assert.equal($(page, '#waterfall svg').getAttribute('aria-label'),
+      'Net P&L waterfall. Unrealized plus $1,000.00, Realized minus $200.00, Dividends plus $50.00, Net P&L plus $850.00.');
+    assert.match($(page, '#waterfall').textContent, /Trading fees \(\$75\.00\) are already inside/);
+  });
+});
+
 test('every view opens from the rail and renders its content', () => withPage(demo(), {}, (page) => {
   const expect = {
     movers: '#gainers .mv, #losers .mv, #gainers .empty',
