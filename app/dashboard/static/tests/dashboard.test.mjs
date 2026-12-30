@@ -32,7 +32,7 @@ test('mounts the real demo payload and renders the portfolio', () => withPage(de
   assert.equal($$(page, '#holdings-cards .hcard').length, demo().holdings.length);
   assert.ok($(page, '#pv-chart svg'), 'value chart drawn');
   assert.ok($(page, '#alloc svg'), 'allocation drawn');
-  assert.ok($(page, '#waterfall svg'), 'waterfall drawn');
+  assert.ok($(page, '#waterfall [role="img"]'), 'waterfall drawn');
   assert.ok($$(page, '#risk-tbl tr').length > 0, 'risk table drawn');
   assert.ok($(page, '#ph-chart svg'), 'price chart drawn');
   assert.ok($$(page, '#latest-prices tr').length > 0);
@@ -44,14 +44,52 @@ test('the waterfall adds up without subtracting fees a second time', () => {
   const p = demo();
   Object.assign(p.kpi, { unrealized: 1000, realized: -200, dividends: 50, totalFees: 75 });
   withPage(p, {}, (page) => {
-    assert.equal($(page, '#waterfall svg').getAttribute('aria-label'),
+    assert.equal($(page, '#waterfall [role="img"]').getAttribute('aria-label'),
       'Net P&L waterfall. Unrealized plus $1,000.00, Realized minus $200.00, Dividends plus $50.00, Net P&L plus $850.00.');
     assert.match($(page, '#waterfall').textContent, /Trading fees \(\$75\.00\) are already inside/);
   });
 });
 
+test('holdings weights and cash add up to 100%, in the colours of the allocation', () => withPage(demo(), {}, (page) => {
+  const cells = $$(page, '#holdings tr[data-sym]').map((r) => r.children[1]);
+  const pct = cells.map((c) => Number.parseFloat(c.textContent));
+  const k = demo().kpi;
+  assert.ok(Math.abs(pct.reduce((a, b) => a + b, 0) + k.cash / k.totalValue * 100 - 100) < 0.4, 'weights ' + pct);
+  const colours = cells.map((c) => c.querySelector('.swatch').style.background);
+  assert.equal(new Set(colours).size, cells.length, 'one colour each');
+}));
+
+test('latest prices lists what is held or watched, and the rest on request', () => {
+  const p = demo();
+  // A held symbol the collector stopped refreshing must stay in view.
+  const old = p.latestPrices.find((r) => r.symbol === p.holdings[0].sym);
+  old.ts = '2026-09-01 20:00';
+  withPage(p, {}, (page) => {
+    const syms = () => $$(page, '#latest-prices tr').map((r) => r.querySelector('b').textContent);
+    const mine = new Set([...p.holdings.map((h) => h.sym), ...p.watchSyms]);
+    assert.deepEqual(new Set(syms()), mine);
+    assert.ok($(page, '#latest-prices .lp-stale').textContent.includes(old.symbol));
+    assert.match($(page, '#lp-sub').textContent, /1 not refreshed/);
+    const more = $(page, '#lp-more');
+    assert.match(more.textContent, new RegExp('Show ' + (p.latestPrices.length - mine.size) + ' other symbols'));
+    click(page.window, more);
+    assert.equal(syms().length, p.latestPrices.length);
+    assert.equal(more.getAttribute('aria-expanded'), 'true');
+    click(page.window, more);
+    assert.equal(syms().length, mine.size);
+  });
+});
+
+test('the Portfolio page links to Analysis', () => withPage(demo(), {}, (page) => {
+  const link = $(page, '[data-goto="analysis"]');
+  assert.match(link.textContent, /Analysis.*Price history/);
+  click(page.window, link);
+  assert.equal(activeView(page), 'analysis');
+}));
+
 test('every view opens from the rail and renders its content', () => withPage(demo(), {}, (page) => {
   const expect = {
+    analysis: '#ph-chart svg',
     movers: '#gainers .mv, #losers .mv, #gainers .empty',
     stats: '#st-recs .rec',
     alerts: '#feed .fitem, #feed .empty',

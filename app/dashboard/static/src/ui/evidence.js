@@ -129,21 +129,6 @@ export function kpiEvidence(key, routes) {
         (unpricedSymbols().length ? ' Includes ' + F.money(k.unpricedCostBasis || 0) + ' for positions with no price yet.' : ''),
       route: holdings,
     };
-    case 'deltaLast': {
-      const pv = (app.D.pv && (item(app.D.pv, '1D') || item(app.D.pv, '1W'))) || [];
-      const prev = pv.length > 1 ? item(item(pv, pv.length - 2), 1) : null;
-      const last = pv.length ? item(item(pv, pv.length - 1), 1) : null;
-      return {
-        title: 'Change since last snapshot', value: F.signed(k.deltaLast),
-        what: 'How the portfolio moved between the two most recent price collections. It is a step, not a day: if the collector missed a run, this spans the gap.',
-        eq: (prev != null && last != null)
-          ? html`${evEq([['These holdings, latest prices', F.money(last), ''], ['These holdings, previous prices', F.money(prev), '−']], ['Change', F.signed(k.deltaLast), (k.deltaLast || 0) >= 0 ? 'up' : 'down'])}${evRounding([last, -prev], k.deltaLast || 0)}`
-          : '',
-        table: '',
-        note: 'Counted over the ' + (k.deltaLastSyms || 0) + ' holding' + (k.deltaLastSyms === 1 ? '' : 's') +
-          ' priced in both snapshots. Snapshot times and gaps are on the Data Health page.',
-      };
-    }
     case 'dividends': return {
       title: 'Dividends', value: F.money(k.dividends || 0),
       what: 'Income recorded against your holdings. Nothing is estimated or projected here — these are payments entered into the ledger.',

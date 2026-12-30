@@ -1,10 +1,9 @@
-// The KPI tiles and the hero card's one-line story.
+// The headline figures and the one-line story under the total.
 
 import { $, setText, prefersReducedMotion } from '../core/dom.js';
 import { html, setHTML } from '../core/html.js';
 import { app, holdingRows } from '../core/state.js';
 import * as F from '../core/format.js';
-import { sparkSVG } from '../charts/common.js';
 import { ARROW_UP, ARROW_DN } from '../ui/icons.js';
 import { item } from '../core/dict.js';
 
@@ -103,19 +102,6 @@ export function narrative() {
   return parts.join(', ') + (bench ? ' — ' + bench : '') + '.';
 }
 
-// Built with DOM nodes: the label never becomes text-to-parse.
-function sparkWindowLabel(series, up) {
-  const p = item(series, 0) ? ((item(series, series.length - 1) - item(series, 0)) / item(series, 0)) * 100 : 0;
-  const el = document.createElement('div');
-  el.className = 'kpi__spark-label';
-  el.appendChild(document.createTextNode('positions, past month '));
-  const val = document.createElement('span');
-  val.className = up ? 'up' : 'down';
-  val.textContent = F.pct(p);
-  el.appendChild(val);
-  return el;
-}
-
 export function renderKPIs() {
   const k = app.D.kpi || {};
   countUp($('#kpi-total'), k.totalValue || 0, F.money);
@@ -124,15 +110,9 @@ export function renderKPIs() {
     ? html`<span class="delta">n/a</span>${muted('today · no previous close yet')}`
     : html`${deltaHTML(k.dayChange || 0, k.dayChangePct, true)}${muted('today')}`);
   setText($('#kpi-story'), narrative());
-  const spark = $('#kpi-hero-spark');
-  if (spark) {
-    // The number above is *today*; the line is the past month and can fall
-    // while today rises, so it is labelled.
-    const pvm = (item(app.D.pv || {}, '1M') || []).map((p) => item(p, 1));
-    const up = pvm.length > 1 && item(pvm, pvm.length - 1) >= item(pvm, 0);
-    setHTML(spark, pvm.length > 1 ? sparkSVG(pvm, up, 600, 54) : html``);
-    if (pvm.length > 1) spark.insertBefore(sparkWindowLabel(pvm, up), spark.firstChild);
-  }
+  // How the total splits: positions against cash.
+  const bar = $('#kpi-split > span');
+  if (bar) bar.style.width = (k.totalValue > 0 ? Math.max(0, Math.min(100, (k.marketValue || 0) / k.totalValue * 100)) : 0).toFixed(1) + '%';
   setText($('#kpi-mktval'), F.money(k.marketValue || 0));
   setKpi('kpi-gl', F.signed(k.unrealized), k.unrealized);
   const unpriced = unpricedSymbols();
@@ -143,11 +123,9 @@ export function renderKPIs() {
   setKpi('kpi-realized', F.signed(k.realized), k.realized);
   // Ratios can be null (no capital invested yet): "n/a", never a fake 0.00%.
   setKpi('kpi-return', F.pct(k.totalReturnPct), k.totalReturnPct);
-  setText($('#kpi-return-sub'), k.totalReturnPartial ? 'Realized + unrealized · priced positions only' : 'Realized + unrealized');
+  setText($('#kpi-return-sub'), k.totalReturnPartial ? 'realized + unrealized · priced positions only' : 'realized + unrealized');
   setText($('#kpi-cost'), F.money(k.costBasis || 0));
   setHTML($('#kpi-cost-sub'), muted((k.activeCount || 0) + ' active · ' + (k.watchlistCount || 0) + ' watching · ' + F.money(k.totalFees || 0) + ' fees'));
-  setKpi('kpi-delta', F.signed(k.deltaLast), k.deltaLast);
-  setHTML($('#kpi-delta-sub'), muted('since previous snapshot'));
   setText($('#kpi-div'), F.money(k.dividends || 0));
   setHTML($('#kpi-div-sub'), muted('TTM ' + F.money(k.dividendsTtm || 0) + ' · YoC ' + F.pct(k.yieldOnCostPct) +
     ' · w/ div ' + F.pct(k.totalReturnWithIncomePct)));

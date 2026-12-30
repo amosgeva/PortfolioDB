@@ -1017,6 +1017,14 @@
         subtitle: "Real-time overview of your holdings"
       },
       {
+        id: "analysis",
+        group: "workspace",
+        label: "Analysis",
+        short: "Analysis",
+        icon: "gauge",
+        subtitle: "Price history, risk, net P&L and the latest prices"
+      },
+      {
         id: "movers",
         group: "workspace",
         label: "Market Movers",
@@ -1096,6 +1104,11 @@
         { el: "rect", x: "14", y: "3", width: "7", height: "5", rx: "1" },
         { el: "rect", x: "14", y: "12", width: "7", height: "9", rx: "1" },
         { el: "rect", x: "3", y: "16", width: "7", height: "5", rx: "1" }
+      ] },
+      gauge: { stroke: "currentColor", width: "2", cap: "round", join: "round", shapes: [
+        { el: "path", d: "M4.5 18.5a10 10 0 1 1 15 0" },
+        { el: "path", d: "M12 13l4-4.5" },
+        { el: "circle", cx: "12", cy: "13", r: "1.5" }
       ] },
       trend: { stroke: "currentColor", width: "2", cap: "round", join: "round", shapes: [
         { el: "path", d: "M3 17l6-6 4 4 8-8" },
@@ -1760,6 +1773,13 @@
       setHTML(bar, html`${nav_default.tabbar.frame.map((id) => tab(byId.get(id)))}`);
     }
   }
+  function initGoto() {
+    $all("[data-goto]").forEach((a) => {
+      const v = VIEWS.find((x) => x.id === a.dataset.goto);
+      setHTML(a, html`${icon(v.icon)}<span class="goto__txt"><b>${v.label}</b><span>${a.textContent}</span></span>${CHEVRON}`);
+      clickable(a, () => goTo(v.id));
+    });
+  }
   var firstShow = /* @__PURE__ */ new Map();
   function onFirstShow(view, fn) {
     firstShow.set(view, fn);
@@ -1815,6 +1835,7 @@
     $all(".nav a[data-view]").forEach((a) => clickable(a, () => switchView(a.dataset.view)));
     $all(".nav a[data-nav]").forEach((a) => clickable(a, () => goNative(a.dataset.nav)));
     $all(".tabbar [data-tab]").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.tab)));
+    initGoto();
   }
   function restoreView() {
     const initial = session.take("pdb_refresh_view") || parentQueryView() || app.D.initialView;
@@ -1914,29 +1935,13 @@
     }
     return parts.join(", ") + (bench ? " — " + bench : "") + ".";
   }
-  function sparkWindowLabel(series, up) {
-    const p = item(series, 0) ? (item(series, series.length - 1) - item(series, 0)) / item(series, 0) * 100 : 0;
-    const el3 = document.createElement("div");
-    el3.className = "kpi__spark-label";
-    el3.appendChild(document.createTextNode("positions, past month "));
-    const val = document.createElement("span");
-    val.className = up ? "up" : "down";
-    val.textContent = pct(p);
-    el3.appendChild(val);
-    return el3;
-  }
   function renderKPIs() {
     const k = app.D.kpi || {};
     countUp($("#kpi-total"), k.totalValue || 0, money);
     setHTML($("#kpi-total-sub"), k.dayChangePct == null ? html`<span class="delta">n/a</span>${muted("today · no previous close yet")}` : html`${deltaHTML(k.dayChange || 0, k.dayChangePct, true)}${muted("today")}`);
     setText($("#kpi-story"), narrative());
-    const spark = $("#kpi-hero-spark");
-    if (spark) {
-      const pvm = (item(app.D.pv || {}, "1M") || []).map((p) => item(p, 1));
-      const up = pvm.length > 1 && item(pvm, pvm.length - 1) >= item(pvm, 0);
-      setHTML(spark, pvm.length > 1 ? sparkSVG(pvm, up, 600, 54) : html``);
-      if (pvm.length > 1) spark.insertBefore(sparkWindowLabel(pvm, up), spark.firstChild);
-    }
+    const bar = $("#kpi-split > span");
+    if (bar) bar.style.width = (k.totalValue > 0 ? Math.max(0, Math.min(100, (k.marketValue || 0) / k.totalValue * 100)) : 0).toFixed(1) + "%";
     setText($("#kpi-mktval"), money(k.marketValue || 0));
     setKpi("kpi-gl", signed(k.unrealized), k.unrealized);
     const unpriced = unpricedSymbols();
@@ -1945,11 +1950,9 @@
     setText($("#kpi-cash-sub"), cashSub());
     setKpi("kpi-realized", signed(k.realized), k.realized);
     setKpi("kpi-return", pct(k.totalReturnPct), k.totalReturnPct);
-    setText($("#kpi-return-sub"), k.totalReturnPartial ? "Realized + unrealized · priced positions only" : "Realized + unrealized");
+    setText($("#kpi-return-sub"), k.totalReturnPartial ? "realized + unrealized · priced positions only" : "realized + unrealized");
     setText($("#kpi-cost"), money(k.costBasis || 0));
     setHTML($("#kpi-cost-sub"), muted((k.activeCount || 0) + " active · " + (k.watchlistCount || 0) + " watching · " + money(k.totalFees || 0) + " fees"));
-    setKpi("kpi-delta", signed(k.deltaLast), k.deltaLast);
-    setHTML($("#kpi-delta-sub"), muted("since previous snapshot"));
     setText($("#kpi-div"), money(k.dividends || 0));
     setHTML($("#kpi-div-sub"), muted("TTM " + money(k.dividendsTtm || 0) + " · YoC " + pct(k.yieldOnCostPct) + " · w/ div " + pct(k.totalReturnWithIncomePct)));
   }
@@ -2070,19 +2073,6 @@
           note: "Fees paid so far: " + money(k.totalFees || 0) + ", which is " + pct(k.feeDragPct) + (k.investedCapital != null ? " of invested capital." : " of cost.") + (unpricedSymbols().length ? " Includes " + money(k.unpricedCostBasis || 0) + " for positions with no price yet." : ""),
           route: holdings
         };
-      case "deltaLast": {
-        const pv = app.D.pv && (item(app.D.pv, "1D") || item(app.D.pv, "1W")) || [];
-        const prev = pv.length > 1 ? item(item(pv, pv.length - 2), 1) : null;
-        const last = pv.length ? item(item(pv, pv.length - 1), 1) : null;
-        return {
-          title: "Change since last snapshot",
-          value: signed(k.deltaLast),
-          what: "How the portfolio moved between the two most recent price collections. It is a step, not a day: if the collector missed a run, this spans the gap.",
-          eq: prev != null && last != null ? html`${evEq([["These holdings, latest prices", money(last), ""], ["These holdings, previous prices", money(prev), "−"]], ["Change", signed(k.deltaLast), (k.deltaLast || 0) >= 0 ? "up" : "down"])}${evRounding([last, -prev], k.deltaLast || 0)}` : "",
-          table: "",
-          note: "Counted over the " + (k.deltaLastSyms || 0) + " holding" + (k.deltaLastSyms === 1 ? "" : "s") + " priced in both snapshots. Snapshot times and gaps are on the Data Health page."
-        };
-      }
       case "dividends":
         return {
           title: "Dividends",
@@ -2203,7 +2193,7 @@
     }
     const gaps = gapList();
     const ariaLabel = "Portfolio value, " + rangeLabel(pvRange) + " range, " + chgTxt + (bad.count ? ", " + bad.count + " incomplete snapshot" + (bad.count > 1 ? "s" : "") + " omitted" : "") + (gaps.length ? ", " + gaps.length + " collection gap" + (gaps.length > 1 ? "s" : "") + " marked" : "");
-    setHTML(host, html`<div class="pv-wrap"><div class="pv-y">${yLabels}</div><div class="pv-plot inspectable"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:240px;display:block" role="img" aria-label="${ariaLabel}"><defs><pattern id="pv-gap" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--warn)" stroke-width="2.4" opacity=".5"/></pattern><linearGradient id="pvg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".20"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${ticks.map((t) => {
+    setHTML(host, html`<div class="pv-wrap"><div class="pv-y">${yLabels}</div><div class="pv-plot inspectable"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:190px;display:block" role="img" aria-label="${ariaLabel}"><defs><pattern id="pv-gap" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--warn)" stroke-width="2.4" opacity=".5"/></pattern><linearGradient id="pvg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".20"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${ticks.map((t) => {
       const y = tickY(t).toFixed(1);
       return html`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2 4"/>`;
     })}${ddRect}${gapMarkers(pairs, gaps, pts, 14, H - 14)}<path d="${area}" fill="url(#pvg)"/><path class="pv-line" d="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/><line class="pv-cross" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" opacity="0"/><circle class="pv-cursor" cx="0" cy="0" r="4" fill="${color}" stroke="var(--surface)" stroke-width="1.5" opacity="0"/><circle cx="${item(last, 0).toFixed(1)}" cy="${item(last, 1).toFixed(1)}" r="4" fill="${color}"/><circle cx="${item(last, 0).toFixed(1)}" cy="${item(last, 1).toFixed(1)}" r="8" fill="${color}" opacity=".18"/></svg><div class="pv-tip" style="${TIP_STYLE}"></div><div class="sr-only pv-live" aria-live="polite" aria-atomic="true"></div><div class="num" style="position:absolute;top:6px;left:10px;font-size:var(--fs-meta);font-weight:600;pointer-events:none"><span style="color:${color}">${rangeLabel(pvRange) + " " + chgTxt}</span>${maxDD >= 5e-3 ? html`<span style="color:var(--muted);font-weight:500">  ·  max DD −${(maxDD * 100).toFixed(1)}%</span>` : ""}</div>${bad.count ? html`<div style="position:absolute;bottom:26px;right:10px;font-size:var(--fs-meta);color:var(--muted);pointer-events:none">${CLOCK} ${bad.count + " incomplete snapshot" + (bad.count > 1 ? "s" : "") + " omitted · see Data Health"}</div>` : ""}<div class="pv-x">${xLabels}</div></div></div>`);
@@ -2390,12 +2380,32 @@
     }));
     syncPriceChart();
   }
+  var lpAll = false;
+  function initLatestPrices() {
+    const more = $("#lp-more");
+    if (more) more.addEventListener("click", () => {
+      lpAll = !lpAll;
+      renderLatestPrices();
+    });
+  }
   function renderLatestPrices() {
-    const rows = app.D.latestPrices || [], tb = $("#latest-prices");
+    const all = app.D.latestPrices || [], tb = $("#latest-prices"), more = $("#lp-more");
     if (!tb) return;
+    const mine = /* @__PURE__ */ new Set([...(app.D.holdings || []).map((h) => h.sym), ...app.D.watchSyms || []]);
+    const own = all.filter((r) => mine.has(r.symbol)), rest = all.filter((r) => !mine.has(r.symbol));
+    const rows = own.length && !lpAll ? own : own.concat(rest);
+    if (more) {
+      more.hidden = !own.length || !rest.length;
+      more.setAttribute("aria-expanded", String(lpAll));
+      setText(more, lpAll ? "Show only held and watched" : "Show " + rest.length + " other symbols");
+    }
     const px = (v) => v == null || v === 0 ? html`<span style="color:var(--faint)" title="Not quoted at this snapshot">—</span>` : money(v);
+    const stamp = (ts) => {
+      const s = String(ts || "");
+      return html`<span class="lp-ts"><i>${s.slice(0, 5)}</i>${s.slice(5, 10)}<i>${s.slice(10)}</i></span>`;
+    };
     const parse = (r) => Date.parse(String(r.ts || "").replace(" ", "T"));
-    const stamps = rows.map(parse).filter((t) => !Number.isNaN(t));
+    const stamps = all.map(parse).filter((t) => !Number.isNaN(t));
     const newest = stamps.length ? Math.max.apply(null, stamps) : null;
     const STALE_MS = 4 * DAY_MS;
     let staleCount = 0;
@@ -2405,9 +2415,9 @@
       const stale = age > STALE_MS;
       if (stale) staleCount++;
       const days = Math.round(age / DAY_MS);
-      return html`<tr ${stale ? attrs({ class: "lp-stale", title: "Last collected " + days + " days before the most recent snapshot" }) : ""}><td><b>${r.symbol}</b></td><td class="price">${px(r.last)}</td><td class="num" style="color:var(--muted)">${px(r.bid)}</td><td class="num" style="color:var(--muted)">${px(r.ask)}</td><td class="num" style="color:var(--muted)">${r.source}</td><td class="num" style="color:var(--muted)">${stale ? html`${CLOCK} ` : ""}${r.ts}</td></tr>`;
+      return html`<tr ${stale ? attrs({ class: "lp-stale", title: "Last collected " + days + " days before the most recent snapshot" }) : ""}><td><b>${r.symbol}</b></td><td class="price">${px(r.last)}</td><td class="num" style="color:var(--muted)">${px(r.bid)}</td><td class="num" style="color:var(--muted)">${px(r.ask)}</td><td class="num" style="color:var(--muted)" title="${"Source: " + r.source}">${stale ? html`${CLOCK} ` : ""}${stamp(r.ts)}</td></tr>`;
     })}`);
-    setText($("#lp-sub"), rows.length + " symbols" + (staleCount ? " · " + staleCount + " not refreshed in the last 4 days" : ""));
+    setText($("#lp-sub"), (rows === own ? "held and watched" : rows.length + " symbols") + (staleCount ? " · " + staleCount + " not refreshed in the last 4 days" : ""));
   }
 
   // app/dashboard/static/src/core/research.js
@@ -2611,10 +2621,10 @@
     return true;
   }
   function openEvidence(key) {
-    const title2 = drawEvidence(key);
-    if (!title2) return;
+    const title = drawEvidence(key);
+    if (!title) return;
     redraw = () => drawEvidence(key);
-    show(title2 + " — how this is calculated");
+    show(title + " — how this is calculated");
   }
   function drawEvidence(key) {
     const ev = kpiEvidence(key, {
@@ -2809,71 +2819,6 @@
     if (btn) btn.addEventListener("click", openPalette);
   }
 
-  // app/dashboard/static/src/ui/folds.js
-  var PHONE = "(max-width:640px)";
-  var seq2 = 0;
-  function title(card2) {
-    const h = card2.querySelector(".card__hd h2");
-    return h ? h.textContent.trim() : "section";
-  }
-  function setFold(card2, open) {
-    card2.classList.toggle("is-open", open);
-    const btn = card2.querySelector(":scope > .card__hd > .fold-btn");
-    if (!btn) return;
-    btn.setAttribute("aria-expanded", open ? "true" : "false");
-    btn.setAttribute("aria-label", (open ? "Hide " : "Show ") + title(card2));
-  }
-  function wireFolds() {
-    let on = false;
-    try {
-      on = Boolean(window.matchMedia && window.matchMedia(PHONE).matches);
-    } catch (e) {
-      on = false;
-    }
-    $all("[data-fold]").forEach((card2) => {
-      const hd2 = card2.querySelector(":scope > .card__hd");
-      if (!hd2) return;
-      const bd2 = Array.from(card2.children).find((c) => !c.classList.contains("card__hd"));
-      if (!bd2) return;
-      let btn = card2.querySelector(":scope > .card__hd > .fold-btn");
-      if (!on) {
-        card2.classList.remove("foldable", "is-open");
-        if (btn) btn.remove();
-        return;
-      }
-      if (!bd2.id) {
-        seq2 += 1;
-        bd2.id = "fold-bd-" + seq2;
-      }
-      if (!btn) {
-        btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "fold-btn";
-        btn.setAttribute("aria-controls", bd2.id);
-        setHTML(btn, CHEVRON);
-        hd2.appendChild(btn);
-        if (!hd2.dataset.foldWired) {
-          hd2.dataset.foldWired = "1";
-          hd2.addEventListener("click", (e) => {
-            if (!card2.classList.contains("foldable")) return;
-            if (e.target.closest("a,button,input,select,label") && !e.target.closest(".fold-btn")) return;
-            setFold(card2, !card2.classList.contains("is-open"));
-          });
-        }
-      }
-      card2.classList.add("foldable");
-      setFold(card2, card2.classList.contains("is-open"));
-    });
-  }
-  function initFolds() {
-    wireFolds();
-    try {
-      const mq = window.matchMedia && window.matchMedia(PHONE);
-      if (mq && mq.addEventListener) mq.addEventListener("change", wireFolds);
-    } catch (e) {
-    }
-  }
-
   // app/dashboard/static/src/views/portfolio.js
   function renderMarkets() {
     const card2 = $("#markets-card"), host = $("#markets-strip");
@@ -2893,31 +2838,15 @@
       const up = r.pct != null && r.pct >= 0;
       const cell = document.createElement("div");
       cell.className = "mkt";
-      const top = document.createElement("div");
-      top.className = "mkt__top";
-      const name = document.createElement("b");
-      name.textContent = r.label;
-      top.appendChild(name);
-      const p = document.createElement("span");
-      p.className = "mkt__pct num " + (r.pct == null ? "muted" : up ? "up" : "down");
-      p.textContent = r.pct == null ? "no data yet" : (up ? "↗ " : "↘ ") + pct(r.pct);
-      top.appendChild(p);
-      cell.appendChild(top);
-      const bottom = document.createElement("div");
-      bottom.className = "mkt__bot";
-      const px = document.createElement("span");
-      px.className = "num";
-      px.textContent = num(r.price, 2);
-      bottom.appendChild(px);
-      const chg = document.createElement("span");
-      chg.className = "num " + (r.change == null ? "muted" : up ? "up" : "down");
-      chg.textContent = r.change == null ? "" : (r.change >= 0 ? "+" : "−") + num(Math.abs(r.change), 2);
-      bottom.appendChild(chg);
-      cell.appendChild(bottom);
-      const spark = document.createElement("div");
-      spark.className = "mkt__spark";
-      if ((r.hist || []).length > 1) setHTML(spark, sparkSVG(r.hist, up, 240, 46));
-      cell.appendChild(spark);
+      const add = (cls, text) => {
+        const e = document.createElement("span");
+        e.className = cls;
+        e.textContent = text;
+        cell.appendChild(e);
+      };
+      add("mkt__name", r.label);
+      add("mkt__px num", num(r.price, 2));
+      add("mkt__pct num " + (r.pct == null ? "muted" : up ? "up" : "down"), r.pct == null ? "no data yet" : pct(r.pct));
       wrap.appendChild(cell);
     });
     host.appendChild(wrap);
@@ -2931,20 +2860,33 @@
     const periods = R.periods || [];
     const label = app.cfg.benchmarkLabel;
     const missing = R.benchmarkAvailable === false;
-    setText($("#returns-sub"), (R.basis ? R.basis + " · " : "") + "benchmark " + (R.benchmark || label) + (missing ? " · no " + label + " price history collected yet" : ""));
+    const sub = $("#returns-sub");
+    setText(sub, "against " + (R.benchmark || label) + (missing ? " · no " + label + " price history collected yet" : ""));
+    if (sub) sub.title = R.basis || "";
     if (!periods.some((p) => p.portfolio != null)) {
       setHTML(host, html`<div class="empty">Not enough snapshot history for period returns yet.</div>`);
       return;
     }
-    setHTML(host, html`<div style="display:flex;gap:10px;flex-wrap:wrap">${periods.map((p) => {
+    setHTML(host, html`<div class="rets">${periods.map((p) => {
       const hasP = p.portfolio != null, dir = hasP ? p.portfolio : 0;
       const col = dir > 0 ? "var(--up)" : dir < 0 ? "var(--down)" : "var(--muted)";
-      return html`<div class="stat-mini stat-mini--well" style="min-width:96px"><div class="l">${p.period}</div><div class="v" style="color:${col}">${hasP ? pct(p.portfolio) : "—"}</div><div class="l" style="margin-top:4px">${label} ${p.benchmark != null ? pct(p.benchmark) : "—"}</div></div>`;
+      return html`<div class="ret"><span class="l">${p.period}</span><span class="v num" style="color:${col}">${hasP ? pct(p.portfolio) : "—"}</span><span class="l">${label} ${p.benchmark != null ? pct(p.benchmark) : "—"}</span></div>`;
     })}</div>`);
   }
   var allocDim = "position";
   var allocMode = "donut";
   var ALLOC_PALETTE = CAT.slice(0, 9);
+  var ALLOC_TOP = 6;
+  function allocColors(rows) {
+    const taken = /* @__PURE__ */ new Set(), colors = /* @__PURE__ */ new Map();
+    rows.slice().sort((a, b) => b.mktVal - a.mktVal).forEach((r, i) => {
+      let c = i < ALLOC_TOP ? symColor(r.sym) : CAT_OTHER;
+      if (i < ALLOC_TOP) for (let g = 0; taken.has(c) && g < 9; g++) c = item(CAT, (CAT.indexOf(c) + 1) % 9);
+      taken.add(c);
+      colors.set(r.sym, c);
+    });
+    return colors;
+  }
   function treemapHTML(slices, total) {
     const rows = [[], []], sums = [0, 0];
     slices.forEach((s) => {
@@ -2976,15 +2918,9 @@
         setHTML(host, html`<div class="empty">No positions to allocate.</div>`);
         return;
       }
-      const top = rs.slice(0, 6);
-      const otherVal = rs.slice(6).reduce((a, r) => a + r.mktVal, 0);
-      const taken = /* @__PURE__ */ new Set();
-      slices = top.map((r) => {
-        let c = symColor(r.sym);
-        for (let g = 0; taken.has(c) && g < 9; g++) c = item(CAT, (CAT.indexOf(c) + 1) % 9);
-        taken.add(c);
-        return { label: r.sym, val: r.mktVal, color: c };
-      });
+      const otherVal = rs.slice(ALLOC_TOP).reduce((a, r) => a + r.mktVal, 0);
+      const colors = allocColors(rs);
+      slices = rs.slice(0, ALLOC_TOP).map((r) => ({ label: r.sym, val: r.mktVal, color: colors.get(r.sym) }));
       if (otherVal > 0) slices.push({ label: "Other", val: otherVal, color: CAT_OTHER });
       if (app.cash > 0) slices.push({ label: "Cash", val: app.cash, color: CAT_CASH });
     } else {
@@ -3015,26 +2951,36 @@
     setHTML(host, html`<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><div style="position:relative;flex:0 0 auto"><svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="${"Allocation donut, total " + compact(total)}">${ring}</svg><div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center"><div><div class="num" style="font-size:var(--fs-xl);font-weight:600">${compact(total)}</div><div style="font-size:var(--fs-micro);color:var(--muted);letter-spacing:.04em">TOTAL</div></div></div></div><div style="flex:1;min-width:150px">${legend}</div></div>`);
   }
   var sortState = { key: "mktVal", dir: -1 };
+  function swatch(r) {
+    return html`<span class="swatch" aria-hidden="true" style="background:${r.color}"></span>`;
+  }
+  function share(r) {
+    return r.weight == null ? "—" : r.weight.toFixed(1) + "%";
+  }
   function rowHTML(r) {
     const dUp = r.dayPct != null ? r.dayPct >= 0 : item(r.hist, r.hist.length - 1) >= item(r.hist, 0);
     const dTag = r.dayPct == null ? "" : r.dayPct >= 0 ? "tag--up" : "tag--down";
     const gUp = r.gl >= 0;
-    return html`<tr data-sym="${r.sym}"><td>${symOpenBtn(r.sym, html`<span class="sym-cell">${symBadge(r.sym)}<span class="nm"><b>${r.sym}</b>${subName(r.sym, r.name)}</span></span>`)}</td><td class="price">${money(r.price)}</td><td><span class="tag ${dTag}">${pct(r.dayPct)}</span></td><td class="num">${qty(r.qty)}</td><td class="num">${money(r.mktVal)}</td><td class="num" style="color:var(--muted)">${money(r.avgCost)}</td><td class="num ${gUp ? "up" : "down"}">${(gUp ? "+" : "−") + money(Math.abs(r.gl))} <span style="font-size:var(--fs-micro)">${pct(r.glPct)}</span></td><td class="spark-cell">${sparkSVG(r.hist, dUp)}</td></tr>`;
+    return html`<tr data-sym="${r.sym}"><td>${symOpenBtn(r.sym, html`<span class="sym-cell">${symBadge(r.sym)}<span class="nm"><b>${r.sym}</b>${subName(r.sym, r.name)}</span></span>`)}</td><td class="num">${swatch(r)}${share(r)}</td><td class="price">${money(r.price)}</td><td><span class="tag ${dTag}">${pct(r.dayPct)}</span></td><td class="num">${qty(r.qty)}</td><td class="num">${money(r.mktVal)}</td><td class="num" style="color:var(--muted)">${money(r.avgCost)}</td><td class="num ${gUp ? "up" : "down"}">${(gUp ? "+" : "−") + money(Math.abs(r.gl))} <span style="font-size:var(--fs-micro)">${pct(r.glPct)}</span></td><td class="spark-cell">${sparkSVG(r.hist, dUp)}</td></tr>`;
   }
   function hcardHTML(r) {
-    const dTag = r.dayPct == null ? "" : r.dayPct >= 0 ? "tag--up" : "tag--down";
-    const gUp = r.gl >= 0;
-    return html`<div class="hcard" ${symTrigger(r.sym)}><div class="hcard__top">${symBadge(r.sym)}<span class="nm" style="display:flex;flex-direction:column;line-height:1.25"><b>${r.sym}</b>${subName(r.sym, r.name, "muted")}</span><span class="tag ${dTag}">${pct(r.dayPct)}</span></div><div class="hcard__row"><span class="mv">${money(r.mktVal)}</span><span class="num ${gUp ? "up" : "down"}">${(gUp ? "+" : "−") + money(Math.abs(r.gl))} (${pct(r.glPct)})</span></div><div class="hcard__meta">${qty(r.qty) + " sh · avg " + money(r.avgCost) + " · now " + money(r.price)}</div></div>`;
+    const day = r.dayPct == null ? "muted" : r.dayPct >= 0 ? "up" : "down";
+    return html`<div class="hcard" ${symTrigger(r.sym)}><span class="hcard__l"><b>${swatch(r)}${r.sym}</b><span>${share(r)} · ${qty(r.qty)} at ${money(r.price)}</span></span><span class="hcard__r"><b>${money(r.mktVal)}</b><span class="${day}">${r.dayPct == null ? "no day change" : pct(r.dayPct) + " today"}</span></span></div>`;
   }
   function renderTable() {
     const rs = holdingRows();
+    const total = totals(rs).mktVal + app.cash, colors = allocColors(rs);
+    rs.forEach((r) => {
+      r.weight = total > 0 ? r.mktVal / total * 100 : null;
+      r.color = colors.get(r.sym);
+    });
     const k = sortState.key, dir = sortState.dir;
     rs.sort((a, b) => {
       const x = item(a, k), y = item(b, k);
       if (typeof x === "string") return String(x).localeCompare(String(y)) * dir;
       return ((x == null ? -Infinity : x) - (y == null ? -Infinity : y)) * dir || 0;
     });
-    setHTML($("#holdings"), rs.length ? html`${rs.map(rowHTML)}` : html`<tr><td colspan="8"><div class="empty">No open positions.</div></td></tr>`);
+    setHTML($("#holdings"), rs.length ? html`${rs.map(rowHTML)}` : html`<tr><td colspan="9"><div class="empty">No open positions.</div></td></tr>`);
     setHTML($("#holdings-cards"), rs.length ? html`${rs.map(hcardHTML)}` : html`<div class="empty">No open positions.</div>`);
     setText($("#holdings-sub"), rs.length + " position" + (rs.length === 1 ? "" : "s") + " · " + (app.D.engine || "FIFO") + " cost basis · click a column to sort");
     $all("#holdings-tbl thead th").forEach((th) => {
@@ -3103,6 +3049,7 @@
   function renderAttribution() {
     const host = $("#attr-chart");
     if (!host) return;
+    setText($("#attr-title"), attrMode === "day" ? "What moved today" : "Total gain by holding");
     const rs = holdingRows().map((r) => ({ sym: r.sym, val: attrMode === "day" ? r.dayPct == null ? null : r.day * r.qty : r.gl })).filter((r) => r.val != null);
     if (!rs.length) {
       setHTML(host, html`<div class="empty">No P&amp;L data yet.</div>`);
@@ -3141,22 +3088,14 @@
       setHTML(host, html`<div class="empty">No P&amp;L recorded yet.</div>`);
       return;
     }
-    const W = 440, H = 220, padT = 20, padB = 34, span = hi - lo;
-    const Y = (v) => padT + (hi - v) / span * (H - padT - padB);
-    const slot = W / nodes.length, bw = slot * 0.54;
     const wfLabel = "Net P&L waterfall. " + nodes.map((nd) => nd.label + " " + (nd.val >= 0 ? "plus " : "minus ") + money(Math.abs(nd.val))).join(", ") + ".";
-    const parts = nodes.map((nd, i) => {
-      const x = i * slot + (slot - bw) / 2;
-      const yTop = Y(Math.max(nd.y0, nd.y1)), yBot = Y(Math.min(nd.y0, nd.y1));
-      const hgt = Math.max(1.5, yBot - yTop);
-      const color = nd.val >= 0 ? "var(--up)" : "var(--down)";
-      let vy = yTop - 5;
-      if (vy < 12) vy = yBot + 12;
-      const dx = (x - (slot - bw) / 2 + 1).toFixed(1);
-      const cy = Y(nd.y1).toFixed(1);
-      return html`<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="3" fill="${color}" ${nd.net ? "" : attrs({ opacity: ".85" })}><title>${nd.label + " " + money(nd.val)}</title></rect>${nd.net ? html`<line x1="${dx}" x2="${dx}" y1="${padT}" y2="${H - padB + 6}" stroke="var(--border-2)" stroke-width="1"/>` : ""}${!nd.net && i < nodes.length - 1 ? html`<line x1="${(x + bw).toFixed(1)}" x2="${((i + 1) * slot + (slot - bw) / 2).toFixed(1)}" y1="${cy}" y2="${cy}" stroke="var(--faint)" stroke-width="1" stroke-dasharray="3 3"/>` : ""}<text x="${(x + bw / 2).toFixed(1)}" y="${vy.toFixed(1)}" text-anchor="middle" font-size="10" class="num" fill="var(--fg-soft)">${(nd.val >= 0 ? "+" : "−") + compact(Math.abs(nd.val))}</text><text x="${(x + bw / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${nd.label}</text>`;
+    const at = (v) => (v - lo) / (hi - lo) * 100;
+    const rows = nodes.map((nd) => {
+      const dir = nd.val >= 0 ? "up" : "down";
+      const bar = "left:" + at(Math.min(nd.y0, nd.y1)).toFixed(2) + "%;width:" + (Math.abs(nd.val) / (hi - lo) * 100).toFixed(2) + "%";
+      return html`<div class="wf-row${nd.net ? " wf-row--net" : ""}"><span>${nd.label}</span><span class="wf-track"><i style="left:${at(0).toFixed(2)}%"></i><span class="wf-bar ${dir}" style="${bar}"></span></span><span class="num ${dir}">${signed(nd.val)}</span></div>`;
     });
-    setHTML(host, html`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:220px;display:block" role="img" aria-label="${wfLabel}"><line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--border-2)" stroke-width="1"/>${parts}</svg>${k.totalFees ? html`<div style="font-size:var(--fs-micro);color:var(--muted);margin-top:8px">Trading fees (${money(k.totalFees)}) are already inside unrealized and realized P&amp;L.</div>` : ""}`);
+    setHTML(host, html`<div class="wf" role="img" aria-label="${wfLabel}">${rows}</div>${k.totalFees ? html`<p class="wf-note">Trading fees (${money(k.totalFees)}) are already inside unrealized and realized P&amp;L.</p>` : ""}`);
   }
   function chipGroup(sel2, attr, onPick) {
     const chips = $all(sel2);
@@ -3265,8 +3204,8 @@
       const body = tbl.rows.map((r) => html`<tr><td class="stbl__yr">${r.year}</td>${r.months.map((m, i) => {
         const partial = (r.partial_months || []).indexOf(item(tbl.labels, i)) >= 0;
         const cls = "stbl__m" + (m == null ? "" : " on") + (partial ? " part" : "");
-        const title2 = m == null ? "no observations" : item(tbl.labels, i) + " " + r.year + ": " + pctTxt(m) + (partial ? " (partial period)" : "");
-        return html`<td class="${cls}" style="${monthTint(m, peak)}" title="${title2}">${m == null ? "·" : pctTxt(m, 1)}</td>`;
+        const title = m == null ? "no observations" : item(tbl.labels, i) + " " + r.year + ": " + pctTxt(m) + (partial ? " (partial period)" : "");
+        return html`<td class="${cls}" style="${monthTint(m, peak)}" title="${title}">${m == null ? "·" : pctTxt(m, 1)}</td>`;
       })}<td class="tot${r.year_pct == null ? "" : " on"}" title="${r.months_observed + " month(s) observed"}">${pctTxt(r.year_pct, 1)}</td></tr>`);
       setHTML(months, html`${head}${body}`);
     }
@@ -3450,7 +3389,7 @@
       const lastTxt = last == null || !Number.isFinite(last) ? "no price collected yet" : "last " + money(last) + (a.last_price_ts ? " at " + when(a.last_price_ts) : "");
       const triggered = a.triggered === true;
       const unknown = a.triggered !== true && a.triggered !== false;
-      const title2 = triggered ? sym + (dir === "above" ? " is above " : " is below ") + levelTxt : sym + (dir === "above" ? " rises above " : " falls below ") + levelTxt;
+      const title = triggered ? sym + (dir === "above" ? " is above " : " is below ") + levelTxt : sym + (dir === "above" ? " rises above " : " falls below ") + levelTxt;
       return {
         key: "alert:" + a.id,
         id: String(a.id),
@@ -3460,7 +3399,7 @@
         triggered,
         unknown,
         status: triggered ? "triggered" : "armed",
-        title: title2,
+        title,
         body: (a.note ? String(a.note) + " — " : "") + lastTxt + restated + ".",
         src: "Price alert",
         time: when(a.created_at) ? "set " + when(a.created_at) : "",
@@ -3502,9 +3441,9 @@
     else if (it.cat === "alert") badge = html`<span class="tag ${it.dir === "below" ? "tag--down" : "tag--up"}">TRIGGERED</span>`;
     else badge = html`<span class="tag tag--neu">${it.sym || "—"}</span>`;
     const url = safeUrl(it.url);
-    const title2 = url ? html`<a href="${url}" target="_blank" rel="noopener noreferrer">${it.title}</a>` : html`${it.title}`;
+    const title = url ? html`<a href="${url}" target="_blank" rel="noopener noreferrer">${it.title}</a>` : html`${it.title}`;
     const s = it.cat === "alert" ? get(it.sym) : null;
-    return html`<div class="fitem ${it.unread ? "unread" : ""}" data-key="${it.key}"><span class="fitem__ic ${ic.cls}">${ic.svg}</span><div class="fitem__bd"><h3>${title2}</h3>${it.body ? html`<p>${it.body}</p>` : ""}<div class="fitem__meta"><span class="src">${it.src}</span><span>•</span>${badge}${s ? html`<span>•</span><span>now ${money(s.price)}</span>` : ""}</div></div><div class="fitem__side"><span class="fitem__time">${it.time}</span>${it.unread ? html`<button type="button" class="markread" data-read="${it.key}">Mark read</button>` : ""}</div></div>`;
+    return html`<div class="fitem ${it.unread ? "unread" : ""}" data-key="${it.key}"><span class="fitem__ic ${ic.cls}">${ic.svg}</span><div class="fitem__bd"><h3>${title}</h3>${it.body ? html`<p>${it.body}</p>` : ""}<div class="fitem__meta"><span class="src">${it.src}</span><span>•</span>${badge}${s ? html`<span>•</span><span>now ${money(s.price)}</span>` : ""}</div></div><div class="fitem__side"><span class="fitem__time">${it.time}</span>${it.unread ? html`<button type="button" class="markread" data-read="${it.key}">Mark read</button>` : ""}</div></div>`;
   }
   function markRead(keys) {
     const read = readSet();
@@ -3592,10 +3531,10 @@
   function statBox(label, val) {
     return html`<div><div style="${LBL}">${label}</div><div style="font-size:var(--fs-base);font-weight:600;margin-top:2px">${val || "—"}</div></div>`;
   }
-  function barChart(items3, key, title2) {
+  function barChart(items3, key, title) {
     const vals = items3.map((t) => item(t, key) == null ? null : Number(item(t, key)));
     if (!vals.some((v) => v != null)) {
-      return html`<div style="flex:1"><div style="font-size:var(--fs-meta);color:var(--muted);margin-bottom:6px">${title2}</div><div class="empty" style="padding:14px">no data</div></div>`;
+      return html`<div style="flex:1"><div style="font-size:var(--fs-meta);color:var(--muted);margin-bottom:6px">${title}</div><div class="empty" style="padding:14px">no data</div></div>`;
     }
     const nums = vals.map((v) => v == null ? 0 : v);
     const max = Math.max.apply(null, nums.map(Math.abs)) || 1;
@@ -3608,10 +3547,10 @@
     const first = periodLabel((item(items3, 0) || {}).period);
     const lastP = periodLabel((item(items3, items3.length - 1) || {}).period);
     const span = first === lastP ? first : first + " – " + lastP;
-    return html`<div style="flex:1;min-width:160px"><div class="bc-hd"><span>${title2}</span><span class="bc-peak num">peak ${compact(max)}</span></div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:80px" preserveAspectRatio="none" role="img" aria-label="${title2 + ", " + span + ", peak " + compact(max)}"><line x1="0" x2="${W}" y1="62" y2="62" stroke="var(--border)"/>${bars}</svg><div class="bc-x"><span>${first}</span><span>${lastP}</span></div></div>`;
+    return html`<div style="flex:1;min-width:160px"><div class="bc-hd"><span>${title}</span><span class="bc-peak num">peak ${compact(max)}</span></div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:80px" preserveAspectRatio="none" role="img" aria-label="${title + ", " + span + ", peak " + compact(max)}"><line x1="0" x2="${W}" y1="62" y2="62" stroke="var(--border)"/>${bars}</svg><div class="bc-x"><span>${first}</span><span>${lastP}</span></div></div>`;
   }
-  function card(title2, body, extra) {
-    return html`<section class="card" style="margin-top:20px"><div class="card__hd"><h2>${title2}</h2>${extra || ""}</div>${body}</section>`;
+  function card(title, body, extra) {
+    return html`<section class="card" style="margin-top:20px"><div class="card__hd"><h2>${title}</h2>${extra || ""}</div>${body}</section>`;
   }
   function emptyRow(cols, text) {
     return html`<tr><td colspan="${cols}"><div class="empty">${text}</div></td></tr>`;
@@ -3830,7 +3769,6 @@
     }, true);
     const pos = $("#pos-csv");
     if (pos) pos.addEventListener("click", exportPositions);
-    initFolds();
     fitFrame();
     onParent("resize", fitFrame);
     brandParent((app.D.kpi || {}).dayChangePct);
@@ -3846,6 +3784,7 @@
     renderWaterfall();
     renderRisk();
     initPriceChart();
+    initLatestPrices();
     renderLatestPrices();
     initMovers();
     renderStats();

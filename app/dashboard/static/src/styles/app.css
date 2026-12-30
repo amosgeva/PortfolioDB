@@ -151,31 +151,41 @@ a{color:inherit;text-decoration:none}
 .btn--ghost{background:var(--surface);color:var(--fg-soft);border-color:var(--border-2)}
 .btn--ghost:hover{border-color:var(--accent);color:var(--accent);filter:none}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
-.kpi{padding:16px 18px;position:relative;overflow:hidden}
+/* The total and its chart in one card: one number, and the line it came from. */
+.hero{display:grid;grid-template-columns:minmax(290px,1fr) 1.9fr;gap:24px 40px;padding:20px 22px;margin-bottom:20px}
+.hero>*{min-width:0}
+.hero__fig{display:flex;flex-direction:column}
+.hero__parts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.split{height:8px;border-radius:var(--r-pill);background:var(--border-2);margin-top:18px;overflow:hidden}
+.split>span{display:block;height:100%;width:0;background:var(--accent);border-right:2px solid var(--surface)}
+.hero__hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.hero__hd h2{font-size:var(--fs-sm);font-weight:500;color:var(--muted)}
+.chips{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
+.figs{display:grid;grid-template-columns:repeat(5,1fr);gap:16px 20px;padding:16px 22px;margin-bottom:20px}
+.figs>*,.hero__parts>*{min-width:0}
 /* A tile that opens its own derivation has to look answerable. The cue is the
-   hairline and the lift on approach, not a link colour: --accent is for
-   interaction, and nine indigo tiles would be a wall of it. */
-[data-kpi]{cursor:pointer;transition:border-color .14s,box-shadow .14s,transform .14s}
-[data-kpi]:hover{border-color:var(--border-2);box-shadow:var(--shadow-tip);transform:translateY(-1px)}
+   dot and the brighter label on approach, not a link colour: --accent is for
+   interaction, and eight indigo figures would be a wall of it. */
+[data-kpi]{position:relative;border-radius:var(--r-sm);cursor:pointer;transition:none}
+[data-kpi]:hover .kpi__label{color:var(--fg)}
 [data-kpi]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-[data-kpi]::after{content:"";position:absolute;right:12px;top:12px;width:6px;height:6px;border-radius:var(--r-round);
+[data-kpi]::after{content:"";position:absolute;right:0;top:5px;width:6px;height:6px;border-radius:var(--r-round);
   background:var(--faint);opacity:0;transition:opacity .14s}
 [data-kpi]:hover::after,[data-kpi]:focus-visible::after{opacity:1}
-@media (prefers-reduced-motion:reduce){[data-kpi]:hover{transform:none}}
 .kpi__label{font-size:var(--fs-micro);color:var(--muted);letter-spacing:.04em;text-transform:uppercase;font-weight:500}
 .kpi__val{font-family:var(--mono);font-size:var(--fs-num-lg);font-weight:600;letter-spacing:-.02em;margin-top:7px}
 .kpi__sub{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:var(--fs-sm)}
-.kpi--hero{grid-column:span 2;grid-row:span 2;display:flex;flex-direction:column;padding:20px 22px}
-.kpi--hero .kpi__val{font-size:var(--fs-hero);letter-spacing:-.03em;margin-top:10px}
+.hero__total .kpi__val{font-size:var(--fs-hero);letter-spacing:-.03em;margin-top:10px}
+.hero__parts .kpi__val,.figs .kpi__val{font-size:var(--fs-num)}
+.hero__parts .kpi__sub,.figs .kpi__sub{flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:var(--fs-meta)}
 .kpi__story{font-size:var(--fs-sm);color:var(--fg-soft);margin-top:10px;line-height:1.55;max-width:52ch}
-.kpi__spark{margin-top:auto;padding-top:12px}
-.kpi__spark-label{font-size:var(--fs-micro);color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px}
-.kpi__spark svg{width:100%;height:54px;display:block}
 .row2{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-bottom:20px}
 /* Two equal columns, as a class rather than an inline style: inline wins over
    every media query, so these stayed side by side at 320px. */
 .row2--pair{grid-template-columns:1fr 1fr}
+.row2--top{align-items:start}
+.row2>.card{min-width:0}
+.row2--pair:has(>.card[hidden]){grid-template-columns:1fr}
 .tbl-wrap{overflow-x:auto}
 table.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 .tbl thead th{text-align:right;font-size:var(--fs-micro);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--surface);z-index:1}
@@ -270,13 +280,11 @@ td.price{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:5
 .cmdk__hint{padding:8px 14px;border-top:1px solid var(--border);font-size:var(--fs-meta);color:var(--faint);display:flex;gap:14px}
 /* ── mobile holdings cards + bottom tab bar ── */
 .hcards{display:none}
-.hcard{padding:12px 14px;border-bottom:1px solid var(--border)}
+.hcard{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 16px;border-bottom:1px solid var(--border)}
 .hcard:last-child{border-bottom:0}
-.hcard__top{display:flex;align-items:center;gap:11px}
-.hcard__top .tag{margin-left:auto}
-.hcard__row{display:flex;align-items:baseline;justify-content:space-between;margin-top:9px}
-.hcard__row .mv{font-family:var(--mono);font-size:var(--fs-lg);font-weight:600}
-.hcard__meta{font-size:var(--fs-meta);color:var(--muted);margin-top:5px;font-family:var(--mono)}
+.hcard__l,.hcard__r{display:flex;flex-direction:column;gap:3px}
+.hcard__l{flex:1;min-width:0}.hcard__r{text-align:right;font-family:var(--mono)}
+.hcard span>span{font-size:var(--fs-meta)}.hcard__l>span{color:var(--muted);font-family:var(--mono)}
 .tabbar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:50;background:var(--surface);border-top:1px solid var(--border);grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .tabbar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 2px;border:0;background:none;color:var(--muted);font-family:var(--font);font-size:var(--fs-micro);font-weight:500;cursor:pointer;border-radius:var(--r-sm)}
 .tabbar button svg{width:18px;height:18px}
@@ -406,7 +414,7 @@ td.flash-down{animation:flashDown 1.2s ease-out}
    than a new one — the close button is part of that vocabulary, not its own. */
 .rail__close:hover{background:var(--rail-2);color:var(--rail-fg)}
 
-@media (max-width:1180px){.kpis{grid-template-columns:repeat(2,1fr)}.row2,.row2--pair{grid-template-columns:1fr}
+@media (max-width:1180px){.hero{grid-template-columns:1fr}.figs{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.row2,.row2--pair{grid-template-columns:1fr}
   /* Grid items keep min-width:auto, so a card refuses to shrink below its own
      content and pushes the page wider than the viewport. .main already carries
      this; the items it contains did not, which is the whole 320px overflow. */
@@ -437,54 +445,7 @@ td.flash-down{animation:flashDown 1.2s ease-out}
      to a single clipped letter the way it was at 390px. */
   .topbar__title{flex:1 1 auto;min-width:4.5rem}
   .topbar{gap:10px}}
-/* ── phone: the check-in comes first ─────────────────────────────────────
-   The Portfolio view ran to 8,444px at 390x844 - ten full screens - and the
-   list of what you actually own started at 4,176px, five screens down, behind
-   a market strip, a returns strip and two charts. A phone visit is almost
-   always the same question: am I up or down, and what moved. So the order is
-   the answer to that question, then the holdings, then everything else; and
-   the eight cards that are reference rather than answer keep their heading
-   and open on request. Desktop is untouched: there is room there for all of
-   it at once, which is the whole reason the two layouts differ. */
-@media (max-width:640px){
-  [data-view-pane="portfolio"].is-active{display:flex;flex-direction:column;gap:20px}
-  /* Spacing is a gap here rather than the ad-hoc margins the sections carry,
-     which would otherwise survive reordering and land in the wrong places.
-     The margins are inline, so this is the one place !important is earned. */
-  [data-view-pane="portfolio"].is-active > *{margin:0 !important}
-  [data-view-pane="portfolio"] .kpis{order:1}
-  [data-view-pane="portfolio"] #attr-row{order:2}
-  [data-view-pane="portfolio"] #holdings-card{order:3}
-  [data-view-pane="portfolio"] #pv-row{order:4}
-  [data-view-pane="portfolio"] #returns-card{order:5}
-  [data-view-pane="portfolio"] #markets-card{order:6}
-  [data-view-pane="portfolio"] #risk-card{order:7}
-  [data-view-pane="portfolio"] #ph-card{order:8}
-  [data-view-pane="portfolio"] #lp-card{order:9}
-  /* The entrance stagger is keyed to DOM position, so under a reorder it
-     animates the page in an order the reader does not see. */
-  .view.is-active > *{animation-delay:0s !important}
-  /* A folded card keeps its heading and loses its body and its header
-     controls - a range chip above a hidden chart is a control with nothing
-     to control. */
-  /* Everything but the heading, not just .card__bd: Latest prices puts its
-     table straight into the card with no body wrapper, and required a second
-     rule for a distinction the reader cannot see. */
-  .foldable:not(.is-open) > *:not(.card__hd){display:none}
-  /* The chip rows carry inline display:flex, which outranks a class selector,
-     so hiding them is the second and last place !important is earned here. */
-  .foldable:not(.is-open) .card__hd > *:not(h2, .fold-btn){display:none !important}
-  .foldable .card__hd{cursor:pointer}
-}
-.fold-btn{margin-left:auto;flex:0 0 auto;width:34px;height:34px;display:none;place-items:center;
-  border:0;background:none;color:var(--muted);cursor:pointer;border-radius:var(--r-ctl)}
-@media (max-width:640px){.foldable > .card__hd > .fold-btn{display:grid}}
-.fold-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.fold-btn svg{width:18px;height:18px;transition:transform .18s ease}
-.foldable.is-open > .card__hd > .fold-btn svg{transform:rotate(180deg)}
-@media (prefers-reduced-motion:reduce){.fold-btn svg{transition:none}}
-
-@media (max-width:640px){.kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi__val{font-size:var(--fs-num)}.kpi--hero .kpi__val{font-size:var(--fs-hero-sm)}.content{padding:18px 16px 48px}.topbar{padding:12px 16px}.heat{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}
+@media (max-width:640px){.hero,.figs{padding:16px}.figs{grid-template-columns:1fr 1fr}.hero__total .kpi__val{font-size:var(--fs-hero-sm)}.content{padding:18px 16px 96px}.topbar{padding:12px 16px}.heat{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}
   .hcards-sort{display:flex}
   /* Chip groups in a card header must wrap rather than push the card wider. */
   .card__hd{flex-wrap:wrap}}
@@ -510,7 +471,6 @@ td.flash-down{animation:flashDown 1.2s ease-out}
   .chip{min-height:36px;padding:8px 14px}
   .tbl tbody td{padding-top:14px;padding-bottom:14px}
   .markread{padding:8px 10px}
-  .fold-btn{width:44px;height:44px}
   .btn{min-height:44px}
   .tabbar button{padding:8px 2px}
   /* iOS Safari force-zooms the page when a focused input is under 16px, which
@@ -559,19 +519,14 @@ td.flash-down{animation:flashDown 1.2s ease-out}
 .stk--up .stk__days{color:var(--up)}
 .stk--down .stk__days{color:var(--down)}
 
-/* ── market overview strip ─────────────────────────────────────
-   Four context cards, not holdings. Collapses to two columns then one; the
-   sparkline is decoration and may be absent (a symbol with one snapshot has no
-   line to draw), so nothing below it depends on its height. */
 /* ── chart axes ──────────────────────────────────────────────────────────
    The plot is preserveAspectRatio="none", so it is stretched horizontally to
    fill its column: any <text> inside the viewBox would be stretched with it.
    Axis labels are therefore HTML over the plot, the way the tooltip already
-   was. The svg is 240px tall against a 240-unit viewBox, so y maps 1:1 to
-   pixels and a tick can be placed at its own coordinate; x is scaled, so the
-   date stops are placed by percentage instead. */
+   was. The svg is 190px tall against a 240-unit viewBox, so labels are
+   placed by percentage on both axes. */
 .pv-wrap{position:relative}
-.pv-y{position:absolute;left:0;top:0;width:var(--pv-gutter,56px);height:240px;pointer-events:none}
+.pv-y{position:absolute;left:0;top:0;width:var(--pv-gutter,56px);height:190px;pointer-events:none}
 .pv-y span{position:absolute;right:9px;transform:translateY(-50%);white-space:nowrap;
   font-family:var(--mono);font-size:var(--fs-micro);color:var(--faint);font-variant-numeric:tabular-nums}
 .pv-plot{position:relative;margin-left:var(--pv-gutter,56px);cursor:crosshair}
@@ -584,9 +539,7 @@ td.flash-down{animation:flashDown 1.2s ease-out}
 .bc-peak{margin-left:auto;color:var(--faint);font-size:var(--fs-micro)}
 .bc-x{display:flex;justify-content:space-between;margin-top:4px;
   font-family:var(--mono);font-size:var(--fs-micro);color:var(--faint)}
-/* The drawer chart is 300px tall against a 280-unit viewBox, so unlike the
-   value chart its y does not map 1:1. Both place labels by percentage, which
-   is correct either way and survives a height change. */
+/* The price chart is 300px tall against a 280-unit viewBox. */
 .ph-wrap{position:relative}
 .ph-y{position:absolute;left:0;top:0;width:var(--pv-gutter,56px);height:300px;pointer-events:none}
 .ph-y span{position:absolute;right:9px;transform:translateY(-50%);white-space:nowrap;
@@ -602,22 +555,38 @@ td.flash-down{animation:flashDown 1.2s ease-out}
   font-family:var(--mono);font-size:var(--fs-micro);color:var(--faint)}
 .dc-foot{display:flex;align-items:baseline;gap:10px;margin-top:2px;font-size:var(--fs-meta)}
 .dc-hl{margin-left:auto;font-size:var(--fs-micro);color:var(--faint);white-space:nowrap}
-@media (max-width:640px){:root{--pv-gutter:44px}}
 
-.mkt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
-/* A well inside a card, like .stat-mini--well: the parent card already draws
-   the boundary, and a second border inside it describes the same edge twice. */
-.mkt{background:var(--surface-2);border-radius:var(--r);padding:13px 14px}
-.mkt__top{display:flex;align-items:baseline;gap:10px}
-.mkt__top b{font-size:var(--fs-base);letter-spacing:-.01em}
-.mkt__pct{margin-left:auto;font-size:var(--fs-sm);font-weight:600;white-space:nowrap}
-.mkt__bot{display:flex;align-items:baseline;gap:10px;margin-top:3px}
-.mkt__bot .num:first-child{font-size:var(--fs-xl);letter-spacing:-.02em}
-.mkt__bot .num:last-child{margin-left:auto;font-size:var(--fs-meta)}
-.mkt .muted{color:var(--muted);font-weight:500}
-.mkt__spark{margin-top:8px;min-height:46px}
-.mkt__spark svg{width:100%;height:46px;display:block}
-
+.mkt-grid,.rets{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:16px}
+.rets{grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:16px 8px}
+.mkt,.ret{display:flex;flex-direction:column;gap:3px;min-width:0}
+.mkt__name,.ret .l{font-size:var(--fs-meta);color:var(--muted)}
+.mkt__px,.ret .v{font-size:var(--fs-lg);font-weight:600}
+.mkt__pct{font-size:var(--fs-meta)}
+.mkt .muted{color:var(--muted)}
+.swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:8px}
+/* Net P&L, one step per row; the thin rule is zero. */
+.wf{display:flex;flex-direction:column;gap:14px}
+.wf-row{display:grid;grid-template-columns:84px minmax(0,1fr) 96px;align-items:center;gap:12px;font-size:var(--fs-sm)}
+.wf-row>.num{text-align:right}
+.wf-row--net{border-top:1px solid var(--border);padding-top:14px;font-weight:600}
+.wf-track{position:relative;height:20px}
+.wf-track i{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--border-2)}
+.wf-bar{position:absolute;top:0;bottom:0;min-width:2px;border-radius:3px}
+.wf-bar.up{background:var(--up)}.wf-bar.down{background:var(--down)}
+.wf-note{margin-top:14px;font-size:var(--fs-meta);color:var(--muted)}
+.lp-more{width:100%;min-height:44px;border:0;border-top:1px solid var(--border);background:none;color:var(--fg-soft);font:500 var(--fs-sm) var(--font);cursor:pointer}
+.lp-more:hover{color:var(--accent)}.lp-more:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.lp-more[hidden]{display:none}
+.goto{display:none;align-items:center;gap:14px;min-height:60px;padding:10px 16px;cursor:pointer}
+.goto svg{width:20px;height:20px;flex:0 0 auto}.goto svg:last-child{width:16px;height:16px;transform:rotate(-90deg)}
+.goto__txt{flex:1;min-width:0;display:flex;flex-direction:column}.goto__txt span{font-size:var(--fs-meta);color:var(--muted)}
+.goto:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:980px){.goto{display:flex}}
+/* On a phone the price date keeps its month and day, so no column is cut off. */
+@media (max-width:640px){#lp-card .tbl th,#lp-card .tbl td{padding-left:7px;padding-right:7px}
+  #lp-card .tbl :is(th,td):first-child{padding-left:16px}#lp-card .tbl :is(th,td):last-child{padding-right:16px}
+  .lp-ts i{display:none}}
+.lp-ts i{font-style:normal}
 
 /* Visually hidden, still read: the charts' live regions. */
 .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

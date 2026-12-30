@@ -15,13 +15,12 @@ import { initShell, drawShell, initRefresh } from './ui/shell.js';
 import { initNav, switchView, goTo, onFirstShow, wasShown, currentView, restoreView, VIEWS } from './ui/nav.js';
 import { initDrawer, openDrawer, refreshDrawer, setDrawerHooks } from './ui/drawer.js';
 import { initPalette, isPaletteOpen } from './ui/cmdk.js';
-import { initFolds } from './ui/folds.js';
 import { renderKPIs } from './views/kpis.js';
 import { renderMarkets, renderReturns, renderAlloc, renderTable, renderAttribution, renderWaterfall,
   initPortfolioControls, flashChangedPrices } from './views/portfolio.js';
 import { initPVRange, syncPVRange, renderPV } from './views/pv-chart.js';
 import { renderRisk } from './views/risk.js';
-import { initPriceChart, syncPriceChart, renderLatestPrices } from './views/price-chart.js';
+import { initPriceChart, syncPriceChart, initLatestPrices, renderLatestPrices } from './views/price-chart.js';
 import { renderStats } from './views/stats.js';
 import { initMovers, drawMovers, renderHeat } from './views/movers.js';
 import { initAlerts, drawAlerts, markAllRead } from './views/alerts.js';
@@ -88,14 +87,13 @@ export function mount(payload) {
 
   const pos = $('#pos-csv');
   if (pos) pos.addEventListener('click', exportPositions);
-  initFolds();
   fitFrame();
   onParent('resize', fitFrame);
   brandParent((app.D.kpi || {}).dayChangePct);
 
   renderKPIs(); renderMarkets(); renderReturns(); initPVRange(); renderPV(); renderAlloc();
   initPortfolioControls(); renderTable(); renderAttribution(); renderWaterfall(); renderRisk();
-  initPriceChart(); renderLatestPrices();
+  initPriceChart(); initLatestPrices(); renderLatestPrices();
   initMovers();
   renderStats();
   initAlerts();

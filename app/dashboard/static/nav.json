@@ -7,6 +7,8 @@
   "views": [
     { "id": "portfolio", "group": "workspace", "label": "Portfolio", "short": "Portfolio", "icon": "grid",
       "subtitle": "Real-time overview of your holdings" },
+    { "id": "analysis", "group": "workspace", "label": "Analysis", "short": "Analysis", "icon": "gauge",
+      "subtitle": "Price history, risk, net P&L and the latest prices" },
     { "id": "movers", "group": "workspace", "label": "Market Movers", "short": "Movers", "icon": "trend",
       "subtitle": "Biggest moves across your tracked symbols" },
     { "id": "stats", "group": "workspace", "label": "Statistics", "short": "Stats", "icon": "stats",
@@ -38,6 +40,11 @@
       { "el": "rect", "x": "14", "y": "3", "width": "7", "height": "5", "rx": "1" },
       { "el": "rect", "x": "14", "y": "12", "width": "7", "height": "9", "rx": "1" },
       { "el": "rect", "x": "3", "y": "16", "width": "7", "height": "5", "rx": "1" }
+    ] },
+    "gauge": { "stroke": "currentColor", "width": "2", "cap": "round", "join": "round", "shapes": [
+      { "el": "path", "d": "M4.5 18.5a10 10 0 1 1 15 0" },
+      { "el": "path", "d": "M12 13l4-4.5" },
+      { "el": "circle", "cx": "12", "cy": "13", "r": "1.5" }
     ] },
     "trend": { "stroke": "currentColor", "width": "2", "cap": "round", "join": "round", "shapes": [
       { "el": "path", "d": "M3 17l6-6 4 4 8-8" },
