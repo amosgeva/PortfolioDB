@@ -58,6 +58,13 @@ needs a schema step says so under **Upgrading**.
   weights and Data Health leave cash out; Allocation by position includes it.
   No figure changed.
 
+### Security
+
+- **The package audit skips one Pillow advisory, CVE-2026-137940, until
+  2027-01-31.** It is a crash in ImageMath, which neither the app nor Streamlit
+  uses, and no fixed Pillow exists yet. `.pip-audit-ignore` holds the reason and
+  the date; the audit fails again once the date passes.
+
 ## [1.11.0] — 2026-12-29
 
 ### Added

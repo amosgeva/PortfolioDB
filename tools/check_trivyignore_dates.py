@@ -9,6 +9,9 @@ passed (QA of PR #124, defect 2).
 
     python3 tools/check_trivyignore_dates.py [--today YYYY-MM-DD] < .trivyignore
 
+The package audit in security-scan.yml checks .pip-audit-ignore, which has the
+same format, with `--file-name .pip-audit-ignore`; the name is only for messages.
+
 The file comes in on stdin, so the script opens no path it is handed.
 `--today` exists for the tests. Standard library only: publish.yml runs the
 copy from the workflow's own commit, beside a checkout that may predate it.
@@ -55,16 +58,17 @@ def problems(entries: list[tuple[str, dict[str, date]]], today: date) -> list[st
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--today", type=date.fromisoformat, default=None)
+    ap.add_argument("--file-name", default=".trivyignore", help="name used in messages")
     args = ap.parse_args(argv)
     today = args.today or datetime.now(timezone.utc).date()
     # No entries is a valid allowlist (the goal, even), so it passes.
     found = problems(parse_entries(sys.stdin.read()), today)
     for p in found:
-        print(f"::error file=.trivyignore::{p}")
+        print(f"::error file={args.file_name}::{p}")
     if found:
         print("Re-check each reason; remove the entry, or move `reviewed` and `review-by` forward.")
         return 1
-    print(f"every .trivyignore entry is within its review date ({today.isoformat()})")
+    print(f"every {args.file_name} entry is within its review date ({today.isoformat()})")
     return 0
 
 

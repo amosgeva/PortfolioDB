@@ -1,0 +1,18 @@
+# Advisories the Python package audit (python-packages in
+# .github/workflows/security-scan.yml) may skip. Same rules and format as
+# .trivyignore: a reason a pin cannot change, and three dates directly above
+# each entry. The audit fails once a review-by date has passed.
+#
+# It is a separate file so that an entry here does not also hide the finding
+# from the image scans, which skip unfixed Debian and Python packages on their
+# own and start reporting one when a fixed version exists.
+
+# Pillow: ImageMath integer divide or modulo of INT32_MIN by -1 crashes the
+# process (denial of service only). No fixed release exists; 13.0.0 is the
+# newest. Pillow is here because Streamlit requires it: app/ neither imports it
+# nor accepts image uploads, and Streamlit does not use ImageMath.
+# Remove this entry and run `make lock` when a fixed Pillow is released.
+# added: 2026-12-30
+# reviewed: 2026-12-30
+# review-by: 2027-01-31
+CVE-2026-137940

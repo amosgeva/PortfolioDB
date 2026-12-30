@@ -25,6 +25,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 IGNORE = ROOT / ".trivyignore"
+PIP_IGNORE = ROOT / ".pip-audit-ignore"
 WORKFLOWS = ROOT / ".github" / "workflows"
 MAX_REVIEW_INTERVAL = timedelta(days=180)
 
@@ -35,7 +36,8 @@ _ID = re.compile(r"^(CVE-\d{4}-\d+|GHSA-[\w-]+|AVD-[\w-]+|[A-Z]+-\d{4}-\d+)$")
 
 
 def _entries() -> list[tuple[str, dict[str, date]]]:
-    return checker.parse_entries(IGNORE.read_text(encoding="utf-8"))
+    """Both allowlists: the image scans' and the package audit's."""
+    return [e for f in (IGNORE, PIP_IGNORE) for e in checker.parse_entries(f.read_text(encoding="utf-8"))]
 
 
 def _run_checker(monkeypatch, text: str, today: str) -> int:
@@ -66,7 +68,7 @@ def test_checker_passes_the_real_file_on_the_day_it_was_reviewed(monkeypatch):
 
 def test_every_entry_is_an_advisory_id():
     for ident, _ in _entries():
-        assert _ID.match(ident), f".trivyignore line {ident!r} is not an advisory ID"
+        assert _ID.match(ident), f"allowlist line {ident!r} is not an advisory ID"
 
 
 @pytest.mark.parametrize("ident,dates", _entries(), ids=lambda v: v if isinstance(v, str) else "")
@@ -123,6 +125,24 @@ def test_every_job_that_scans_checks_the_review_dates_first():
         checks = [i for i, s in enumerate(steps) if "check_trivyignore_dates.py" in str(s.get("run", ""))]
         assert checks, f"{where} applies .trivyignore without the review-date check"
         assert min(checks) < first_scan, f"{where} checks the dates only after scanning"
+
+
+def test_the_package_audit_skips_only_what_its_dated_file_lists():
+    doc = yaml.safe_load((WORKFLOWS / "security-scan.yml").read_text(encoding="utf-8"))
+    steps = doc["jobs"]["python-packages"]["steps"]
+    audit = next(i for i, s in enumerate(steps) if "gh-action-pip-audit" in str(s.get("uses", "")))
+    dates = next(i for i, s in enumerate(steps) if "check_trivyignore_dates.py" in str(s.get("run", "")))
+    ids = next(i for i, s in enumerate(steps) if s.get("id") == "ignore")
+    assert dates < audit and ids < audit
+    assert steps[dates]["run"].endswith("< .pip-audit-ignore")
+    assert ".pip-audit-ignore" in steps[ids]["run"]
+    assert steps[audit]["with"]["ignore-vulns"] == "${{ steps.ignore.outputs.ids }}"
+
+
+def test_checker_names_the_file_it_was_given(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", io.StringIO(DATED))
+    assert checker.main(["--today", "2027-02-16", "--file-name", ".pip-audit-ignore"]) == 1
+    assert "file=.pip-audit-ignore::" in capsys.readouterr().out
 
 
 def test_publish_takes_its_policy_from_the_workflow_commit():
