@@ -18,6 +18,11 @@ needs a schema step says so under **Upgrading**.
 
 ### Fixed
 
+- **The Net P&L waterfall no longer subtracts trading fees twice.** Unrealized
+  and realized P&L are already after fees, and the chart took the fees off
+  again, so its Net P&L was too low by the total of the recorded fees. The
+  Fees step is gone and a line under the chart says where they are counted.
+  No other figure used that sum.
 - **A fund no longer shows company figures.** An ETF missing from a short
   built-in list was treated as a company, and the vendor files a fund's numbers
   under the trust that runs it, so the page could show a P/E and revenue that
