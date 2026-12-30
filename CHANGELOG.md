@@ -28,6 +28,9 @@ needs a schema step says so under **Upgrading**.
 - **Data Health is readable when the dashboard and the system use different
   themes.** Its four figures, captions and status banner took their colour from
   the system setting: near-white text on a light page.
+- **Manage follows the dashboard's theme throughout.** The lots table, the date
+  picker, example text and buttons took the system's theme, so a light
+  dashboard on a dark system had a dark table and invisible example text.
 - **The daily summary names what moved the total.** On a down day it could say
   "led by" the biggest riser. It now names the holding that pulled hardest in
   the direction the total went.

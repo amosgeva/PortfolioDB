@@ -459,6 +459,42 @@ def _render_tabbar() -> None:
             st.button(v["short"], key=f"m2_tab_{v['id']}", on_click=_go, args=(v["id"],), type="tertiary")
 
 
+# data-theme on the parent drives this module's CSS. Streamlit paints the rest
+# (the lots table's canvas, the date picker, placeholders, menus) from its own
+# theme, which on "system" asks the browser for prefers-color-scheme, and asks
+# again on `afterprint`. So that one question is answered with the dashboard's
+# theme. The answer lives in a script element of the parent, because this frame
+# goes away. Nothing is stored, and a Streamlit that stops asking this way
+# falls back to following the system, as before.
+THEME_SHIM = """<script>
+try {
+  var t = localStorage.getItem('pdb_theme') ||
+    (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  var d = window.parent.document;
+  d.documentElement.setAttribute('data-theme', t);
+  if (!d.getElementById('pdb-theme-query')) {
+    var s = d.createElement('script');
+    s.id = 'pdb-theme-query';
+    s.textContent = '(' + function () {
+      var ask = window.matchMedia.bind(window);
+      window.matchMedia = function (query) {
+        var list = ask(query);
+        var m = /^\\(prefers-color-scheme: (dark|light)\\)$/.exec(query);
+        if (!m) return list;
+        return new Proxy(list, { get: function (target, key) {
+          if (key === 'matches') return document.documentElement.getAttribute('data-theme') === m[1];
+          var value = target[key];
+          return typeof value === 'function' ? value.bind(target) : value;
+        } });
+      };
+    } + ')()';
+    d.head.appendChild(s);
+  }
+  window.parent.dispatchEvent(new Event('afterprint'));
+} catch (e) {}
+</script>"""
+
+
 def inject_shell(active: str, watchlist=None) -> None:
     """Rail, tab bar, theme and the page heading. The heading is the view's
     nav.json label and subtitle, as the front end's own panes use theirs."""
@@ -466,20 +502,11 @@ def inject_shell(active: str, watchlist=None) -> None:
     title, subtitle = meta["label"], meta["subtitle"]
     st.markdown(f"<style>{page_css(active)}</style>", unsafe_allow_html=True)
     # Apply the dashboard's saved light/dark theme to this native page. Scripts
-    # in st.markdown are stripped, so a tiny same-origin iframe sets data-theme
-    # on the parent document instead. st.iframe (the components.html successor)
+    # in st.markdown are stripped, so a tiny same-origin iframe reaches the
+    # parent document instead. st.iframe (the components.html successor)
     # rejects height=0, so the keyed container parks it off-screen via CSS.
     with st.container(key="m2_theme_shim"):
-        st.iframe(
-            """<script>
-            try {
-              var t = localStorage.getItem('pdb_theme') ||
-                (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-              window.parent.document.documentElement.setAttribute('data-theme', t);
-            } catch (e) {}
-            </script>""",
-            height=1,
-        )
+        st.iframe(THEME_SHIM, height=1)
     _render_rail(active, watchlist)
     _render_tabbar()
     st.markdown(
